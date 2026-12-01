@@ -316,7 +316,7 @@ async function handlePasswordResetRequest(req, res) {
   writeJson(RESET_CODES_FILE, existingCodes);
 
   const fromAddress = (process.env.RESEND_FROM || 'Cadence <onboarding@resend.dev>').trim();
-  const toAddress = (process.env.RESEND_TEST_TO || '').trim() || user.email;
+  const toAddress = user.email;
 
   try {
     const { data, error } = await resend.emails.send({
@@ -357,7 +357,7 @@ async function handlePasswordResetRequest(req, res) {
       );
       return res.status(502).json({
         error: isSandboxRestriction
-          ? 'Resend 測試寄件者 onboarding@resend.dev 只能寄到你註冊 Resend 的信箱。請用你的 Resend 註冊信箱測試，或在 .env 設定 RESEND_TEST_TO / 驗證自訂網域。'
+          ? 'Resend 預設寄件者 onboarding@resend.dev 只能寄到你註冊 Resend 的信箱。請用該信箱測試，或在 Resend 驗證自有網域並更新 RESEND_FROM。'
           : `Resend 寄信失敗：${error.message || '請檢查 RESEND_API_KEY 與寄件者設定。'}`,
       });
     }

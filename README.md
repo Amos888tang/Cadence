@@ -29,7 +29,7 @@ RESEND_FROM=Cadence <onboarding@resend.dev>
 
 > **Resend 寄信提醒**：
 > - 尚未在 Resend 驗證自訂網域時，使用 `onboarding@resend.dev` **只能寄到你註冊 Resend 帳號的信箱**。
-> - 開發測試時，只要用你的 Resend 註冊信箱在頁面上註冊並點「忘記密碼」，就能直接收到 6 位數驗證碼信件；或是於 `.env` 取消 `RESEND_TEST_TO` 註解，將所有測試驗證碼信導向你的 Resend 註冊信箱。
+> - 開發測試時，請用你的 Resend 註冊信箱在頁面上註冊並點「忘記密碼」即可收信；若要寄給任意外部信箱，請先於 <https://resend.com/domains> 驗證自有網域，再把 `.env` 的 `RESEND_FROM` 改為該網域信箱。
 > - `.env` 與本機使用者資料夾 `data/` 皆已加入 `.gitignore`，不會被推送至 GitHub。
 
 ### 3. 啟動伺服器
