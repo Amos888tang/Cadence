@@ -15,7 +15,8 @@
 
 - `index.html`：主頁面（GitHub Pages 入口），含原生 `<dialog>` 認證彈窗與跨網域 Bearer Token 邏輯；本機開啟 `127.0.0.1:4173` 時自動連本機 Express，線上開啟時自動連 Cloudflare Worker。
 - `Cadence-landing.html`：與 `index.html` 保持同步的備份檔名；**修改 `index.html` 後請同步複製至 `Cadence-landing.html`**。
-- `cloudflare-worker/`：線上正式版後端（Cloudflare Worker + D1 + Resend API）。
+- `cloudflare-worker/`：線上正式版後端（Cloudflare Worker + D1 + Google Apps Script Gmail / Resend 雙通道寄信）。
+- `google-apps-script/mail-relay.gs`：免費免網域 Gmail 寄信中繼腳本（Google Apps Script Web App，搭配 `GAS_MAIL_URL` 與 `GAS_MAIL_SECRET`）。
 - `server.js`、`package.json`、`.env.example`：選用的本機 Node.js／Express 開發伺服器。
 - `README.md`：部署與本機啟動說明。
 
@@ -23,10 +24,10 @@
 
 1. **視覺風格**：Flat Design，主色青綠（`#0D9488` / `#0F766E`）、淺薄荷底（`#F0FDFA`）、行動橘色 CTA（`#EA580C`），字體為 `Plus Jakarta Sans` 搭配繁體中文系統字體；圖示皆為 inline SVG。
 2. **無障礙與現代標準**：彈窗使用原生 `<dialog closedby="any">` 搭配 `showModal()`，表單具備正確的 `<label>`、`autocomplete`（`username`、`current-password`、`new-password`、`one-time-code`）、顯示密碼切換與 `aria-live` 狀態提示。
-3. **寄信規則（Resend）**：
-   - 一律直接寄給使用者註冊的 Email（`to: [user.email]`），不加轉寄覆寫。
-   - 忘記密碼採兩段式 6 位數驗證碼（15 分鐘有效、錯誤 5 次鎖定失效），密碼重設成功後自動使舊 Session 全部失效。
-   - 使用預設寄件者 `onboarding@resend.dev` 時，Resend 僅允許寄到註冊 Resend 帳號的信箱；日後驗證自有網域後，透過 `npx wrangler secret put RESEND_FROM` 更新寄件者即可寄給任意外部信箱。
+3. **寄信規則（Google Apps Script Gmail / Resend 雙通道）**：
+   - 一律直接寄給使用者註冊的 Email（`to: user.email`），不加轉寄覆寫。
+   - 忘記密碼採兩段式 6 位數驗證碼（15 分鐘有效、錯誤 5 次鎖定失效），寄信失敗時自動清除未寄出的驗證碼，密碼重設成功後自動使舊 Session 全部失效。
+   - 預設模式 `MAIL_PROVIDER=auto`：若有設定 `GAS_MAIL_URL` 與 `GAS_MAIL_SECRET`，優先透過 Google Apps Script（Gmail）寄給任意外部信箱；否則退回使用 `RESEND_API_KEY`（Resend 預設 `onboarding@resend.dev` 僅限寄給註冊 Resend 的信箱，驗證自有網域後設定 `RESEND_FROM` 即可寄任意外部信箱）。
 4. **安全規則**：絕不提交 `.env`、`data/`、`.wrangler/` 或 `node_modules/` 至 GitHub（均列於 `.gitignore`）。
 
 ## 常用工作流程
@@ -56,6 +57,11 @@ npx wrangler deploy
 
 ```bash
 cd cloudflare-worker
-npx wrangler secret put RESEND_API_KEY
+# 方案 A（免費免網域 Gmail 通道）
+npx wrangler secret put GAS_MAIL_URL
+npx wrangler secret put GAS_MAIL_SECRET
+
+# 方案 B（Resend）
+# npx wrangler secret put RESEND_API_KEY
 # npx wrangler secret put RESEND_FROM
 ```

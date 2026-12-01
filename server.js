@@ -170,12 +170,70 @@ function escapeHtml(str) {
     .replaceAll("'", '&#39;');
 }
 
+function getGasMailConfig() {
+  const url = String(process.env.GAS_MAIL_URL || '').trim();
+  const secret = String(process.env.GAS_MAIL_SECRET || '').trim();
+  const senderName = String(process.env.GAS_SENDER_NAME || 'Cadence').trim() || 'Cadence';
+  if (!url || url.includes('your_script_id')) {
+    return null;
+  }
+  return { url, secret, senderName };
+}
+
 function getResendClient() {
   const apiKey = String(process.env.RESEND_API_KEY || '').trim();
   if (!apiKey || apiKey === 're_your_api_key_here') {
     return null;
   }
   return new Resend(apiKey);
+}
+
+function resolveMailProvider() {
+  const mode = String(process.env.MAIL_PROVIDER || 'auto').trim().toLowerCase();
+  const hasGas = Boolean(getGasMailConfig());
+  const hasResend = Boolean(getResendClient());
+
+  if (mode === 'gas') return hasGas ? 'gas' : 'none';
+  if (mode === 'resend') return hasResend ? 'resend' : 'none';
+  if (hasGas) return 'gas';
+  if (hasResend) return 'resend';
+  return 'none';
+}
+
+function buildResetEmailContent(user, code) {
+  return {
+    subject: `Cadence 重設密碼驗證碼：${code}`,
+    text: [
+      `嗨 ${user.name}，`,
+      '',
+      `你正在申請重設 Cadence 帳號（${user.email}）的密碼。`,
+      `你的 6 位數驗證碼為：${code}`,
+      '',
+      '請在 15 分鐘內回到頁面輸入驗證碼並設定新密碼。',
+      '如果這不是你本人操作，直接忽略這封信即可。',
+    ].join('\n'),
+    html: `
+      <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Microsoft JhengHei', sans-serif; max-width: 520px; margin: 0 auto; padding: 28px; background: #F0FDFA; color: #134E4A; border-radius: 14px; border: 1px solid #99F6E4;">
+        <h1 style="margin: 0 0 12px; font-size: 22px; color: #0F766E;">重設你的 Cadence 密碼</h1>
+        <p style="margin: 0 0 18px; line-height: 1.65; color: #334E4B;">
+          嗨 ${escapeHtml(user.name)}，我們收到帳號 <strong>${escapeHtml(user.email)}</strong> 的密碼重設申請。請於 15 分鐘內輸入下方 6 位數驗證碼：
+        </p>
+        <div style="margin: 0 0 20px; padding: 18px 20px; background: #FFFFFF; border: 2px solid #0D9488; border-radius: 12px; text-align: center;">
+          <span style="font-size: 32px; font-weight: 800; letter-spacing: 0.25em; color: #0F766E; font-variant-numeric: tabular-nums;">
+            ${escapeHtml(code)}
+          </span>
+        </div>
+        <p style="margin: 0; font-size: 13px; color: #4B6360;">
+          驗證碼有效時間為 15 分鐘。如果這不是你本人操作，請忽略這封信，你的密碼不會被變更。
+        </p>
+      </div>
+    `,
+  };
+}
+
+function removeResetCodeForEmail(email) {
+  const remaining = readJson(RESET_CODES_FILE, []).filter((c) => c.email !== email);
+  writeJson(RESET_CODES_FILE, remaining);
 }
 
 // ===== Safe explicit static page routes (never exposes .env / server.js / data/) =====
@@ -185,6 +243,15 @@ app.get(['/', '/index.html'], (req, res) => {
 
 app.get('/Cadence-landing.html', (req, res) => {
   res.sendFile(path.join(__dirname, 'Cadence-landing.html'));
+});
+
+app.get('/api/health', (req, res) => {
+  res.json({
+    ok: true,
+    service: 'cadence-auth-local',
+    mailProvider: resolveMailProvider(),
+    time: Date.now(),
+  });
 });
 
 // ===== Auth API =====
@@ -279,11 +346,19 @@ async function handlePasswordResetRequest(req, res) {
     return res.status(429).json({ error: '請求過於頻繁，請稍候幾分鐘再試。' });
   }
 
-  const resend = getResendClient();
-  if (!resend) {
+  const provider = resolveMailProvider();
+  if (provider === 'none') {
     return res.status(503).json({
-      error: '尚未在 .env 設定有效的 RESEND_API_KEY，請填入你的 Resend API Key 後重新啟動伺服器。',
+      error: '尚未在 .env 設定寄信服務（請填入 GAS_MAIL_URL 與 GAS_MAIL_SECRET，或填入 RESEND_API_KEY）後重新啟動伺服器。',
     });
+  }
+  if (provider === 'gas') {
+    const gas = getGasMailConfig();
+    if (!gas || !gas.secret || gas.secret === 'your_shared_secret_here') {
+      return res.status(503).json({
+        error: '尚未在 .env 設定有效的 GAS_MAIL_SECRET，請填入與 Google Apps Script 相同的密鑰後重新啟動伺服器。',
+      });
+    }
   }
 
   const users = readJson(USERS_FILE, []);
@@ -291,7 +366,7 @@ async function handlePasswordResetRequest(req, res) {
 
   // 避免洩漏帳號是否存在
   const genericSuccess = {
-    message: '如果此 Email 已註冊，我們已透過 Resend 寄出 6 位數驗證碼，請於 15 分鐘內檢查收件匣。',
+    message: '如果此 Email 已註冊，我們已寄出 6 位數驗證碼至你的信箱，請於 15 分鐘內檢查收件匣（若未看到可檢查垃圾郵件匣）。',
   };
 
   if (!user) {
@@ -315,49 +390,82 @@ async function handlePasswordResetRequest(req, res) {
   });
   writeJson(RESET_CODES_FILE, existingCodes);
 
-  const fromAddress = (process.env.RESEND_FROM || 'Cadence <onboarding@resend.dev>').trim();
+  const content = buildResetEmailContent(user, code);
   const toAddress = user.email;
+
+  if (provider === 'gas') {
+    const gas = getGasMailConfig();
+    try {
+      const response = await fetch(gas.url, {
+        method: 'POST',
+        redirect: 'follow',
+        headers: {
+          'Content-Type': 'application/json; charset=utf-8',
+        },
+        body: JSON.stringify({
+          secret: gas.secret,
+          to: toAddress,
+          subject: content.subject,
+          text: content.text,
+          html: content.html,
+          senderName: gas.senderName,
+        }),
+      });
+
+      const rawText = await response.text().catch(() => '');
+      let data = null;
+      try {
+        data = JSON.parse(rawText);
+      } catch {
+        data = null;
+      }
+
+      if (!response.ok || !data || typeof data.ok !== 'boolean') {
+        removeResetCodeForEmail(user.email);
+        console.error('[GAS Mail Invalid Response]', response.status, rawText.slice(0, 300));
+        return res.status(502).json({
+          error: 'Google Apps Script 寄信服務回應異常（請確認網頁應用程式網址正確，且「誰可以存取」已設為「所有人」）。',
+        });
+      }
+
+      if (!data.ok) {
+        removeResetCodeForEmail(user.email);
+        console.error('[GAS Mail Error]', data);
+        return res.status(502).json({
+          error: `Gmail 寄信失敗：${data.error || '請檢查 GAS_MAIL_SECRET 與 Apps Script 部署設定。'}`,
+        });
+      }
+
+      console.log(`[GAS Mail] Password reset code sent to ${toAddress} (remaining quota: ${data.remainingDailyQuota ?? 'unknown'})`);
+      return res.json(genericSuccess);
+    } catch (err) {
+      removeResetCodeForEmail(user.email);
+      console.error('[GAS Mail Exception]', err);
+      return res.status(502).json({ error: '無法連線至 Google Apps Script 寄信服務，請稍後再試。' });
+    }
+  }
+
+  const resend = getResendClient();
+  const fromAddress = (process.env.RESEND_FROM || 'Cadence <onboarding@resend.dev>').trim();
 
   try {
     const { data, error } = await resend.emails.send({
       from: fromAddress,
       to: [toAddress],
-      subject: `Cadence 重設密碼驗證碼：${code}`,
-      text: [
-        `嗨 ${user.name}，`,
-        '',
-        `你正在申請重設 Cadence 帳號（${user.email}）的密碼。`,
-        `你的 6 位數驗證碼為：${code}`,
-        '',
-        '請在 15 分鐘內回到頁面輸入驗證碼並設定新密碼。',
-        '如果這不是你本人操作，直接忽略這封信即可。',
-      ].join('\n'),
-      html: `
-        <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Microsoft JhengHei', sans-serif; max-width: 520px; margin: 0 auto; padding: 28px; background: #F0FDFA; color: #134E4A; border-radius: 14px; border: 1px solid #99F6E4;">
-          <h1 style="margin: 0 0 12px; font-size: 22px; color: #0F766E;">重設你的 Cadence 密碼</h1>
-          <p style="margin: 0 0 18px; line-height: 1.65; color: #334E4B;">
-            嗨 ${escapeHtml(user.name)}，我們收到帳號 <strong>${escapeHtml(user.email)}</strong> 的密碼重設申請。請於 15 分鐘內輸入下方 6 位數驗證碼：
-          </p>
-          <div style="margin: 0 0 20px; padding: 18px 20px; background: #FFFFFF; border: 2px solid #0D9488; border-radius: 12px; text-align: center;">
-            <span style="font-size: 32px; font-weight: 800; letter-spacing: 0.25em; color: #0F766E; font-variant-numeric: tabular-nums;">
-              ${escapeHtml(code)}
-            </span>
-          </div>
-          <p style="margin: 0; font-size: 13px; color: #4B6360;">
-            驗證碼有效時間為 15 分鐘。如果這不是你本人操作，請忽略這封信，你的密碼不會被變更。
-          </p>
-        </div>
-      `,
+      subject: content.subject,
+      text: content.text,
+      html: content.html,
     });
 
     if (error) {
+      removeResetCodeForEmail(user.email);
       console.error('[Resend Error]', error);
       const isSandboxRestriction = /only send testing emails to your own email address/i.test(
         error.message || ''
       );
       return res.status(502).json({
         error: isSandboxRestriction
-          ? 'Resend 預設寄件者 onboarding@resend.dev 只能寄到你註冊 Resend 的信箱。請用該信箱測試，或在 Resend 驗證自有網域並更新 RESEND_FROM。'
+          ? 'Resend 預設寄件者 onboarding@resend.dev 只能寄到你註冊 Resend 的信箱。請設定 Google Apps Script 寄信通道（GAS_MAIL_URL / GAS_MAIL_SECRET），或在 Resend 驗證自有網域並更新 RESEND_FROM。'
           : `Resend 寄信失敗：${error.message || '請檢查 RESEND_API_KEY 與寄件者設定。'}`,
       });
     }
@@ -365,6 +473,7 @@ async function handlePasswordResetRequest(req, res) {
     console.log(`[Resend] Password reset code sent to ${toAddress} (id: ${data?.id})`);
     return res.json(genericSuccess);
   } catch (err) {
+    removeResetCodeForEmail(user.email);
     console.error('[Resend Exception]', err);
     return res.status(502).json({ error: '無法連線至 Resend 寄信服務，請稍後再試。' });
   }
@@ -436,7 +545,10 @@ app.post('/api/password/reset/confirm', handlePasswordResetConfirm);
 
 app.listen(PORT, HOST, () => {
   console.log(`Cadence server running at http://${HOST}:${PORT}`);
-  if (!getResendClient()) {
-    console.log('[Notice] RESEND_API_KEY 尚未設定；請複製 .env.example 為 .env 並填入你的 Resend API Key。');
+  const provider = resolveMailProvider();
+  if (provider === 'none') {
+    console.log('[Notice] 尚未設定寄信服務；請複製 .env.example 為 .env 並設定 GAS_MAIL_URL / GAS_MAIL_SECRET（或 RESEND_API_KEY）。');
+  } else {
+    console.log(`[Mail] 使用寄信通道：${provider === 'gas' ? 'Google Apps Script (Gmail)' : 'Resend'}`);
   }
 });

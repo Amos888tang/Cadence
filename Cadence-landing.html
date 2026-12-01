@@ -1116,12 +1116,12 @@
       </div>
     </form>
 
-    <!-- 3. 忘記密碼 Step 1：透過 Resend 寄送 6 位數驗證碼 -->
+    <!-- 3. 忘記密碼 Step 1：寄送 6 位數驗證碼 -->
     <form id="formForgot" class="auth-form" action="/api/auth/forgot-password" method="POST" aria-labelledby="authTitle" hidden>
       <div class="field">
         <label for="forgotEmail">註冊時的電子郵件 <span aria-hidden="true">*</span></label>
         <input id="forgotEmail" name="email" type="email" autocomplete="username" autocorrect="off" autocapitalize="none" spellcheck="false" aria-describedby="forgotHint" enterkeyhint="done" required>
-        <span id="forgotHint" class="field__hint">我們會透過 Resend 寄出 6 位數驗證碼至你的信箱（15 分鐘內有效）。</span>
+        <span id="forgotHint" class="field__hint">我們會寄出 6 位數驗證碼至你的信箱（15 分鐘內有效）。</span>
       </div>
 
       <button class="btn btn--primary btn--block" type="submit">寄送 6 位數驗證碼</button>
@@ -1227,7 +1227,7 @@
     yearly.addEventListener('click', function () { render('yearly'); });
   })();
 
-  // Email 註冊／登入／忘記密碼（Resend 6 位數驗證碼）
+  // Email 註冊／登入／忘記密碼（6 位數驗證碼）
   (function () {
     var dialog = document.getElementById('authDialog');
     if (!dialog) return;
@@ -1247,7 +1247,7 @@
     var viewMeta = {
       login: { title: '登入 Cadence', sub: '使用你的 Email 與密碼繼續工作。' },
       register: { title: '免費建立帳號', sub: '14 天全功能試用，不需要信用卡。' },
-      forgot: { title: '忘記密碼', sub: '輸入註冊 Email，我們會透過 Resend 寄出 6 位數驗證碼。' },
+      forgot: { title: '忘記密碼', sub: '輸入註冊 Email，我們會寄出 6 位數驗證碼至你的信箱。' },
       reset: { title: '輸入驗證碼並重設密碼', sub: '填寫信件中的 6 位數驗證碼與新密碼。' },
     };
 
