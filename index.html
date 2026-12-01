@@ -89,6 +89,11 @@ label.fl{display:block;font-size:.9rem;color:var(--ink2);margin:10px 0 4px}
 .thumb img{width:100%;height:100%;object-fit:contain;display:block}
 .thumb.sel{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
 .thumb .del{position:absolute;top:4px;right:4px;width:2rem;height:2rem;border-radius:50%;border:1px solid var(--line);background:var(--surface);color:var(--err);font-size:1rem;line-height:1}
+/* 觸控目標 44px（Apple HIG 最小尺寸）：圓圈視覺維持 32px，用透明外圈把可點範圍補足。
+   按鈕有 1px 邊框、圓角又會吃掉角落判定，外圈取 8px，實際可點直徑約 46px。
+   全域 button 有 min-height:2.25rem，不歸零的話圓圈會變成 32×36 的橢圓。 */
+.del{min-height:0}
+.del::before{content:"";position:absolute;inset:-8px;border-radius:50%}
 .badge{display:inline-block;background:var(--chip);border-radius:999px;padding:1px 9px;font-size:.78rem;color:var(--ink2);margin-right:4px}
 .badge.on{background:var(--accent);color:var(--accent-ink)}
 .badge.no{background:var(--accent-soft);color:var(--err)}
@@ -1511,6 +1516,12 @@ function resizeDataUrl(dataUrl, maxDim){
     img.src=dataUrl;
   });
 }
+/* 清單縮圖：最長邊 320px，存檔時做一次。清單／卡片只載這個，
+   1,600px 的原圖留給檢視器、試穿與下載，資料一多才不會一次解碼幾百張大圖。
+   透明圖仍會轉成 PNG（檔案稍大，但只有少數）。 */
+function makeThumb(dataUrl){ return dataUrl?resizeDataUrl(dataUrl,320):Promise.resolve(""); }
+function thumbSrc(rec){ return (rec&&(rec.thumb||rec.dataUrl))||""; }
+function angleThumb(g,i){ return (g&&((g.thumbs&&g.thumbs[i])||(g.images&&g.images[i])))||null; }
 function dataUrlToBlob(d){
   var parts=d.split(","), mime=(parts[0].match(/:(.*?);/)||[])[1]||"image/png";
   var bin=atob(parts[1]||""), arr=new Uint8Array(bin.length);
@@ -2548,7 +2559,7 @@ function renderPhotos(){
     var wrap=document.createElement("div"); wrap.style.position="relative";
     var b=document.createElement("button"); b.className="thumb"+(p.id===state.selectedPhotoId?" sel":"");
     b.style.width="100%";
-    var img=document.createElement("img"); img.setAttribute("loading","lazy"); img.setAttribute("decoding","async"); img.src=p.dataUrl; img.alt="照片庫裡的全身照"; b.appendChild(img);
+    var img=document.createElement("img"); img.setAttribute("loading","lazy"); img.setAttribute("decoding","async"); img.src=thumbSrc(p); img.alt="照片庫裡的全身照"; b.appendChild(img);
     b.addEventListener("click", function(){ state.selectedPhotoId=p.id; state.activeAngleGroupId=null; markRecentPick("base", p.id); renderPhotos(); renderTryonSummary(); renderAngleGroups(); });
     var del=document.createElement("button"); del.className="del"; del.textContent="✕"; del.title="刪除這張"; del.setAttribute("aria-label","刪除這張照片"); del.style.cssText="position:absolute;top:4px;right:4px;width:2rem;height:2rem;border-radius:50%;border:1px solid var(--line);background:var(--surface);color:var(--err);z-index:2";
     del.addEventListener("click", async function(){
@@ -2583,7 +2594,7 @@ $("photoUpload").addEventListener("change", async function(){
   for(var i=0;i<files.length;i++){
     try{
       var d=await fileToDataUrl(files[i],1600);
-      var rec={id:uid(), dataUrl:d, createdAt:Date.now(), fp:await dataUrlFingerprint(d)};
+      var rec={id:uid(), dataUrl:d, thumb:await makeThumb(d), createdAt:Date.now(), fp:await dataUrlFingerprint(d)};
       rec.mvDetected=await detectMultiView(d); rec.mvChecked=true; rec.multiView=rec.mvDetected;
       await idbPut("photos",rec); state.photos.push(rec); state.selectedPhotoId=rec.id; state.activeAngleGroupId=null; markRecentPick("base", rec.id);
     }catch(e){ toast("有一張照片讀不到，已跳過。"); }
@@ -2599,6 +2610,7 @@ $("photoReplaceFile").addEventListener("change", async function(){
   var f=this.files&&this.files[0]; this.value=""; if(!f) return;
   var sel=selectedPhoto(); if(!sel) return;
   sel.dataUrl=await fileToDataUrl(f,1600);
+  sel.thumb=await makeThumb(sel.dataUrl);
   sel.fp=await dataUrlFingerprint(sel.dataUrl);
   await idbPut("photos",sel); renderPhotos(); renderTryonSummary();
 });
@@ -2614,7 +2626,7 @@ function renderPoseGrid(){
     var wrap=document.createElement("div"); wrap.style.position="relative";
     var b=document.createElement("button"); b.className="thumb"+(p.id===state.selectedPhotoId?" sel":"");
     b.style.width="100%"; b.title="點一下設為穿衣間的底圖";
-    var im=document.createElement("img"); im.setAttribute("loading","lazy"); im.setAttribute("decoding","async"); im.src=p.dataUrl; im.alt="姿勢照"; b.appendChild(im);
+    var im=document.createElement("img"); im.setAttribute("loading","lazy"); im.setAttribute("decoding","async"); im.src=thumbSrc(p); im.alt="姿勢照"; b.appendChild(im);
     b.addEventListener("click", function(){
       state.selectedPhotoId=p.id; state.activeAngleGroupId=null; markRecentPick("base", p.id);
       renderPoseGrid(); renderPhotos(); renderTryonSummary(); renderRecentBase();
@@ -2638,7 +2650,7 @@ $("poseUpload").addEventListener("change", async function(){
   for(var i=0;i<files.length;i++){
     try{
       var d=await fileToDataUrl(files[i],1600);
-      var rec={ id:uid(), dataUrl:d, createdAt:Date.now(), fp:await dataUrlFingerprint(d), pose:true, mvDetected:false, mvChecked:true, multiView:false };
+      var rec={ id:uid(), dataUrl:d, thumb:await makeThumb(d), createdAt:Date.now(), fp:await dataUrlFingerprint(d), pose:true, mvDetected:false, mvChecked:true, multiView:false };
       await idbPut("photos",rec); state.photos.push(rec); last=rec; added++;
     }catch(e){ }
   }
@@ -2656,7 +2668,7 @@ $("angleOwnFile").addEventListener("change", async function(){
   for(var i=0;i<files.length;i++){
     try{
       var d=await fileToDataUrl(files[i],1600);
-      var rec={id:uid(), dataUrl:d, createdAt:Date.now(), fp:await dataUrlFingerprint(d)};
+      var rec={id:uid(), dataUrl:d, thumb:await makeThumb(d), createdAt:Date.now(), fp:await dataUrlFingerprint(d)};
       /* 使用者自己上傳的一定是多角度底圖：直接標記，試穿時四個角度都會換衣服 */
       rec.mvDetected=true; rec.mvChecked=true; rec.multiView=true;
       await idbPut("photos",rec); state.photos.push(rec);
@@ -2761,7 +2773,7 @@ $("wSaveBtn").addEventListener("click", async function(){
   if(!name){ toast("給這件衣服一個名稱。"); return; }
   var rawUrl=$("wUrl").value.trim(), url=safeHref(rawUrl);
   if(rawUrl && !url){ toast("網址只接受 http:// 或 https://，這個連結已略過。"); }
-  var rec={ id:uid(), dataUrl:pendingWardrobeImage, name:name, brand:$("wBrand").value.trim(), category:$("wCat").value, price:$("wPrice").value.trim(), url:url, note:$("wNote").value.trim(), createdAt:Date.now() };
+  var rec={ id:uid(), dataUrl:pendingWardrobeImage, thumb:await makeThumb(pendingWardrobeImage), name:name, brand:$("wBrand").value.trim(), category:$("wCat").value, price:$("wPrice").value.trim(), url:url, note:$("wNote").value.trim(), createdAt:Date.now() };
   await idbPut("wardrobe",rec); state.wardrobe.unshift(rec);
   pendingWardrobeImage=null; $("wAddForm").style.display="none";
   $("wName").value=""; $("wBrand").value=""; $("wPrice").value=""; $("wUrl").value=""; $("wNote").value=""; $("wLink").value="";
@@ -2894,7 +2906,7 @@ function renderWardrobe(){
       (w.note?"<div class='meta'>"+esc(w.note.replace(/https?:\/\/\S+/g,"").trim()||"")+"</div>":"")+
       (link?"<div class='meta'><a href='"+esc(link)+"' target='_blank' rel='noopener noreferrer'>商品連結 ↗</a></div>":"")+
       "<div class='row'><button class='linklike' data-a='copy'>複製</button><button class='linklike' data-a='edit'>編輯</button><button class='linklike' data-a='del' style='color:var(--err)'>刪除</button><button class='linklike' data-a='view'>放大</button></div></div>";
-    card.querySelector("img").src=w.dataUrl;
+    card.querySelector("img").src=thumbSrc(w);
     var ph=card.querySelector(".ph");
     ph.title=on?"點一下取消選取":"點一下選來試穿";
     ph.addEventListener("click", function(){
@@ -2988,7 +3000,7 @@ $("eSaveBtn").addEventListener("click", async function(){
   if(rawUrl && !safeUrl){ toast("網址只接受 http:// 或 https://，這個連結已略過。"); }
   editingWardrobe.url=safeUrl;
   editingWardrobe.note=$("eNote").value.trim();
-  if(editingImage) editingWardrobe.dataUrl=editingImage;
+  if(editingImage){ editingWardrobe.dataUrl=editingImage; editingWardrobe.thumb=await makeThumb(editingImage); }
   await idbPut("wardrobe",editingWardrobe);
   $("editModal").classList.remove("show"); editingWardrobe=null;
   renderWardrobe();
@@ -3264,14 +3276,14 @@ function refCandidateList(base){
   /* 姿勢照當底圖時，補圖只能是「我的照片」裡的人物照；其他情況姿勢照不列入補圖候選 */
   if(!(base && base.pose)){
     state.angleGroups.filter(groupComplete).forEach(function(g){
-      out.push({ value:"angle:"+g.id, type:"angle", id:g.id, dataUrl:g.images[0],
+      out.push({ value:"angle:"+g.id, type:"angle", id:g.id, dataUrl:g.images[0], thumb:(g.thumbs&&g.thumbs[0])||"",
         label:"多角度底圖："+(g.label||"未命名")+"（正面）" });
     });
   }
   state.photos.forEach(function(p,i){
     if(p.pose) return;
     if(base && p.dataUrl===base.dataUrl) return;
-    out.push({ value:"photo:"+p.id, type:"photo", id:p.id, dataUrl:p.dataUrl,
+    out.push({ value:"photo:"+p.id, type:"photo", id:p.id, dataUrl:p.dataUrl, thumb:p.thumb||"",
       label:"照片庫："+(p.label||("人物照 "+(i+1))) });
   });
   return out;
@@ -3391,7 +3403,7 @@ function fillRefSelect(){
         b.setAttribute("aria-pressed", refChoice===x.value?"true":"false");
         b.title=x.label+(refChoice===x.value?"（再點一次取消，改回自動）":"（點一下用這張補圖）");
         b.innerHTML="<img alt='' loading='lazy' decoding='async'/><span>"+esc(refShortLabel(x))+"</span>";
-        b.querySelector("img").src=x.dataUrl;
+        b.querySelector("img").src=thumbSrc(x);
         b.addEventListener("click", function(){
           refChoice=(refChoice===x.value)?"auto":x.value;
           saveRefChoice();
@@ -3527,7 +3539,7 @@ function renderTryonPreview(base, items){
   box.style.display="flex";
   if(base){
     var d=document.createElement("div"); d.className="pv base";
-    var im=document.createElement("img"); im.src=base.dataUrl; im.alt="這次要用的底圖";
+    var im=document.createElement("img"); im.src=thumbSrc(base); im.alt="這次要用的底圖";
     var tg=document.createElement("span"); tg.className="tag"; tg.textContent="底圖";
     var cp=document.createElement("div"); cp.className="cap"; cp.textContent=base.label;
     d.appendChild(im); d.appendChild(tg); d.appendChild(cp);
@@ -3536,7 +3548,7 @@ function renderTryonPreview(base, items){
   var ref=resolveRefPhoto(base);
   if(ref){
     var rd=document.createElement("div"); rd.className="pv ref";
-    var ri=document.createElement("img"); ri.src=ref.dataUrl; ri.alt="補圖參考照";
+    var ri=document.createElement("img"); ri.src=thumbSrc(ref); ri.alt="補圖參考照";
     var rt=document.createElement("span"); rt.className="tag"; rt.textContent=base.pose?"人物照":"補圖參考";
     var rc=document.createElement("div"); rc.className="cap"; rc.textContent=base.pose?"提供本人臉與身形；姿勢照只提供姿勢":"只補手腳／下半身與比例，不抄衣服";
     rd.appendChild(ri); rd.appendChild(rt); rd.appendChild(rc);
@@ -3549,7 +3561,7 @@ function renderTryonPreview(base, items){
   }
   items.forEach(function(w,i){
     var d=document.createElement("div"); d.className="pv";
-    var im=document.createElement("img"); im.src=w.dataUrl; im.alt=w.name;
+    var im=document.createElement("img"); im.src=thumbSrc(w); im.alt=w.name;
     var tg=document.createElement("span"); tg.className="tag"; tg.textContent="衣服 "+(i+1);
     var cp=document.createElement("div"); cp.className="cap"; cp.textContent=w.name+(w.category?"（"+w.category+"）":"");
     var rm=document.createElement("button"); rm.className="rm"; rm.type="button"; rm.title="這次不要用這一件"; rm.textContent="✕"; rm.setAttribute("aria-label","不要用「"+w.name+"」試穿");
@@ -3673,7 +3685,7 @@ function renderResults(){
       "<div class='meta nameline'>"+esc(nameLine)+"</div>"+
       "<div class='row'><button class='linklike' data-a='save'>儲存</button><button class='linklike' data-a='del' style='color:var(--err)'>刪除</button><button class='linklike' data-a='model'>模型</button></div>"+
       "<div class='modelinfo'></div></div>";
-    var thumb=card.querySelector("img"); thumb.src=r.dataUrl;
+    var thumb=card.querySelector("img"); thumb.src=thumbSrc(r);
     var thumbBtn=card.querySelector("button.ph");
     thumbBtn.title="點一下看大圖（可縮放，也能直接下載）";
     thumbBtn.addEventListener("click", function(){ openResultViewer(r.id); });
@@ -3698,25 +3710,13 @@ function renderResults(){
     g.appendChild(card);
   });
 }
-async function runTryon(){
-  var m=guardModel(); if(!m) return;
-  var base=baseImageInfo();
-  var items=state.wardrobe.filter(function(w){return state.selectedWardrobe[w.id];});
-  if(!base){ toast("先選一張底圖（照片庫或多角度底圖）。"); return; }
-  if(!items.length){ toast("先在衣櫃選 1–3 件衣服。"); return; }
-  /* 這次真正用到的照片與衣服都記進「最近選過」，下次開穿衣間才帶得出來 */
-  if(state.selectedPhotoId) markRecentPick("base", state.selectedPhotoId);
-  items.forEach(function(w){ markRecentPick("wardrobe", w.id); });
-  if(!(await ensureRefChoice())) return;
-  var ref=resolveRefPhoto(base);
-  var images=[base.dataUrl];
-  if(ref) images.push(ref.dataUrl);
-  images=images.concat(items.map(function(w){return w.dataUrl;}));
-  if(bgRefDataUrl && !mvBase) images.push(bgRefDataUrl);   /* 最後一張＝背景參考圖（4 視角底圖不用） */
-  var mvBase=isMvBase(base);
-  var extra=mvBase?"":($("tryonExtra")&&$("tryonExtra").value||"").trim();
+/* 試穿提示詞：純字串組裝，讓測試可以直接檢查內容。
+   base／ref／mvBase／extra 由 runTryon 傳入；場景、光線變化、背景參考圖、參考照模式用目前選擇。 */
+var lastPromptSceneVar="";   /* 提示詞這次挑到的光線變化，紀錄要用同一個值 */
+function buildTryonPrompt(base, ref, mvBase, extra){
   /* 同一個場景每次挑一種光線／時間／天氣變化，避免每張生成都一模一樣 */
   var sceneVar=(sceneChoice && sceneChoice!=="photo")?sceneVariantText():"";
+  lastPromptSceneVar=sceneVar;
   /* 衣櫃照片都是「MODEL 穿著衣服」的參考照，所以指令要的是：把 MODEL 身上整套的
      上衣與下身都換到底圖那個人身上（不是只換一件單品）。
      有補圖參考照時（第二張），只拿它補底圖缺的手腳／下半身與比例，不抄它的衣服與背景。 */
@@ -3735,6 +3735,12 @@ async function runTryon(){
       (ref?("Use the second image only as a body reference to fill in missing legs, feet, hands or lower body; do not copy its clothes, face or pose. "):"")+
       (refChoice==="none-strict"?"Do not draw or fill in any body parts that are not visible in the first image — keep the same framing and crop, do not add legs, feet or lower body if they were not in the photo. ":"");
   }
+  /* 鞋子：底圖是姿勢照時不抄姿勢照的鞋；衣櫃參考照有鞋就穿同一雙；都沒有時依穿搭風格挑一雙。
+     腳看不到就什麼都不做，避免硬加腿或腳。 */
+  var shoeClause = base.pose
+    ? "Footwear: never copy the footwear from the pose reference. If a wardrobe reference image shows shoes, put that exact pair on the person (same style and colour); if not, keep the person's own shoes; if they are barefoot, choose one pair of shoes that matches the outfit's style and colours. "
+    : "Footwear: if any wardrobe reference image shows shoes, put that exact pair on the person (same style and colour), replacing whatever shoes are visible. If no reference shows shoes: keep the person's own shoes if they wear any; if they are barefoot and their feet are visible, choose one pair of shoes that fits the outfit's style, colours and season and put it on. If the feet are not visible, do nothing. ";
+  if(mvBase) shoeClause+="Use exactly the same shoes in every panel. ";
   var bgClause;
   if(mvBase){
     bgClause=base.fromAngles?"Keep the plain solid studio background.":"Keep the original background and lighting.";
@@ -3748,8 +3754,28 @@ async function runTryon(){
     bgClause=(base.pose||base.fromAngles)?"Use a clean neutral studio background.":"Keep the original background and lighting.";
   }
   prompt+="Take only the clothes from each wardrobe reference image and put them on this person as one complete outfit. Never change the person's face, head or skin. "+
-    bgClause+" Photorealistic, natural fabric drape and fit.";
+    shoeClause+bgClause+" Photorealistic, natural fabric drape and fit.";
   if(extra) prompt+=" Extra requirements from the user (follow these while keeping everything above): "+extra;
+  return prompt;
+}
+async function runTryon(){
+  var m=guardModel(); if(!m) return;
+  var base=baseImageInfo();
+  var items=state.wardrobe.filter(function(w){return state.selectedWardrobe[w.id];});
+  if(!base){ toast("先選一張底圖（照片庫或多角度底圖）。"); return; }
+  if(!items.length){ toast("先在衣櫃選 1–3 件衣服。"); return; }
+  /* 這次真正用到的照片與衣服都記進「最近選過」，下次開穿衣間才帶得出來 */
+  if(state.selectedPhotoId) markRecentPick("base", state.selectedPhotoId);
+  items.forEach(function(w){ markRecentPick("wardrobe", w.id); });
+  if(!(await ensureRefChoice())) return;
+  var ref=resolveRefPhoto(base);
+  var mvBase=isMvBase(base);
+  var images=[base.dataUrl];
+  if(ref) images.push(ref.dataUrl);
+  images=images.concat(items.map(function(w){return w.dataUrl;}));
+  if(bgRefDataUrl && !mvBase) images.push(bgRefDataUrl);   /* 最後一張＝背景參考圖（4 視角底圖不用） */
+  var extra=mvBase?"":($("tryonExtra")&&$("tryonExtra").value||"").trim();
+  var prompt=buildTryonPrompt(base, ref, mvBase, extra);
   $("tryonProgWrap").style.display="block"; $("tryonProg").style.width="15%";
   $("tryonStatus").textContent="準備照片並送出給 "+vendorLabel(m)+"…（階段進度）";
   $("tryonBtn").disabled=true;
@@ -3761,9 +3787,9 @@ async function runTryon(){
     var out=await generateWithActiveModel(images,prompt);
     $("tryonProg").style.width="90%"; hudSet(93,"收到回應，整理圖片中");
     var finalUrl=out.indexOf("data:")===0?out:await imageUrlToDataUrl(out,1600).catch(function(){return out;});
-    var rec={ id:uid(), dataUrl:finalUrl, items:items.map(function(w){return w.name;}).join("、"), when:new Date().toLocaleString("zh-TW"), createdAt:Date.now(),
+    var rec={ id:uid(), dataUrl:finalUrl, thumb:await makeThumb(finalUrl), items:items.map(function(w){return w.name;}).join("、"), when:new Date().toLocaleString("zh-TW"), createdAt:Date.now(),
       itemsInfo:items.map(function(w){ return { brand:(w.brand||"").trim(), name:w.name||"", price:(w.price||"").trim(), url:safeHref(w.url) }; }),
-      scene:mvBase?"":sceneChoice, sceneDetail:mvBase?"":sceneVar, sceneLabel:mvBase?"":sceneLabel(), bgUsed:!!bgRefDataUrl&&!mvBase, poseBase:!!base.pose,
+      scene:mvBase?"":sceneChoice, sceneDetail:mvBase?"":lastPromptSceneVar, sceneLabel:mvBase?"":sceneLabel(), bgUsed:!!bgRefDataUrl&&!mvBase, poseBase:!!base.pose,
       vendor:vendorLabel(m), modelName:m.modelName, modelId:m.modelId, extra:extra };
     await idbPut("results",rec); state.results.unshift(rec);
     $("tryonProg").style.width="100%";
@@ -3917,7 +3943,7 @@ function renderAngleRefs(){
     var on=angleRefIds.indexOf(p.id)>=0;
     var d=document.createElement("div"); d.className="card"+(on?" wardrobe-sel":"");
     d.innerHTML="<div class='ph'><img alt='' loading='lazy' decoding='async'/></div><div class='bd'><div class='nm'>"+esc(p.label||"人物照")+(on?"　<span class='badge on'>已選</span>":"")+"</div></div>";
-    d.querySelector("img").src=p.dataUrl;
+    d.querySelector("img").src=thumbSrc(p);
     d.style.cursor="pointer";
     d.addEventListener("click", function(){
       var i=angleRefIds.indexOf(p.id);
@@ -3968,7 +3994,7 @@ function renderAngleGroups(){
       var cell=document.createElement("div"); cell.className="anglecell";
       if(src){
         cell.innerHTML="<img alt='"+esc(ANGLES[i].label)+"角度' loading='lazy' decoding='async'/><div class='cap'>"+esc(ANGLES[i].label)+" <span data-a='view' style='text-decoration:underline'>放大</span></div>";
-        cell.querySelector("img").src=src;
+        cell.querySelector("img").src=angleThumb(g,i)||src;
       }else{
         cell.innerHTML="<div class='anglemiss'>缺</div><div class='cap'>"+esc(ANGLES[i].label)+"</div>";
       }
@@ -4016,7 +4042,7 @@ $("customMakeBtn").addEventListener("click", async function(){
     imgs.push(g&&g.images?(g.images[Number(v[1])]||null):null);
   }
   if(imgs.length!==4 || imgs.some(function(x){return !x;})){ toast("有角度還沒挑到圖，請重新選擇。"); return; }
-  var rec={ id:uid(), images:imgs, label:"自組", custom:true, createdAt:Date.now() };
+  var rec={ id:uid(), images:imgs, thumbs:await Promise.all(imgs.map(function(u){ return makeThumb(u); })), label:"自組", custom:true, createdAt:Date.now() };
   await idbPut("angleGroups",rec); state.angleGroups.unshift(rec);
   state.activeAngleGroupId=rec.id;
   renderAngleGroups(); renderTryonSummary();
@@ -4073,6 +4099,8 @@ async function runAngles(onlyFails){
       var out=await generateWithActiveModel(refImages,prompt);
       var finalUrl=out.indexOf("data:")===0?out:await imageUrlToDataUrl(out,1600).catch(function(){return out;});
       rec.images[job.angle]=finalUrl;
+      rec.thumbs=rec.thumbs||[];
+      rec.thumbs[job.angle]=await makeThumb(finalUrl);
       await idbPut("angleGroups",rec);
     }catch(err){
       if(err&&err.message&&err.message.indexOf("BLOCKED::")===0){
@@ -4245,8 +4273,24 @@ document.addEventListener("click", function(e){
   }
 }, true);
 document.addEventListener("keydown", function(e){
-  if(e.key==="Escape" && $("viewer").classList.contains("show")){ closeViewer(); }
+  if(e.key!=="Escape") return;
+  if($("viewer").classList.contains("show")){ closeViewer(); return; }
+  if(closeTopModal()) e.preventDefault();
 });
+/* Esc 關最上層對話框：直接按各對話框自己的「取消」，才會帶到它原本的狀態清理
+   （editingWardrobe、pwPendingAction、備份密碼等）；焦點由下面的 observer 還回去。
+   大圖檢視器不是 .modal，由上面那段單獨處理。 */
+var MODAL_CANCEL={deleteAccountModal:"delCancelBtn",resetPwModal:"resetCloseBtn",noModelModal:"noModelCloseBtn",pwModal:"pwModalCancel",editModal:"eCancelBtn",setupModal:"suSkipTop",packPwModal:"packPwCancel"};
+function closeTopModal(){
+  var list=document.querySelectorAll(".modal.show");
+  if(!list.length) return false;
+  var m=list[list.length-1];
+  var id=MODAL_CANCEL[m.id];
+  if(m.id==="copyModal") id=($("copyForm").style.display==="none")?"copyNoBtn":"copyCancelBtn";
+  var btn=id && $(id);
+  if(btn) btn.click(); else m.classList.remove("show");
+  return true;
+}
 
 /* a11y 2026-11-28 P3-8：登入／解鎖／檢視器打開時，把 .wrap 設成 inert。
    背景不但看不到，也 Tab 不進去、螢幕閱讀器不會唸（inert 比手寫 focus trap 安全）。
@@ -4599,6 +4643,42 @@ async function loadUserData(){
   state.selectedWardrobe={}; state.activeAngleGroupId=null;
   /* 進頁面不要自動帶最後一張：使用者點哪一張，左邊才顯示哪一張 */
   state.selectedPhotoId=null;
+  queueBackfill(1500);
+}
+/* 舊資料（或別台同步下來、從備份匯入）沒有縮圖時，開頁後在背景一張一張補。
+   補完存回本機並用 internal 寫入：不更新同步時間、縮圖也不會被推上雲端。
+   每張之間讓出 16ms，幾百張也不會把畫面卡住。 */
+var backfillRunning=false;
+function queueBackfill(delay){
+  if(backfillRunning) return;
+  backfillRunning=true;
+  setTimeout(function(){
+    backfillThumbs().catch(function(){ return 0; }).then(function(n){ backfillRunning=false; if(n) renderAll(); });
+  }, delay||1200);
+}
+async function backfillThumbs(){
+  var made=0;
+  var kinds=["photos","wardrobe","results","angleGroups"];
+  for(var ki=0;ki<kinds.length;ki++){
+    var kind=kinds[ki], arr=stateArrayOf(kind); if(!arr) continue;
+    for(var i=0;i<arr.length;i++){
+      var rec=arr[i], changed=false;
+      if(kind==="angleGroups"){
+        var imgs=rec.images||[];
+        if(!rec.thumbs) rec.thumbs=[];
+        for(var j=0;j<imgs.length;j++){
+          if(!imgs[j]||rec.thumbs[j]) continue;
+          rec.thumbs[j]=await makeThumb(imgs[j]); changed=true;
+          await new Promise(function(r){ setTimeout(r,16); });
+        }
+      }else if(rec.dataUrl && !rec.thumb){
+        rec.thumb=await makeThumb(rec.dataUrl); changed=true;
+        await new Promise(function(r){ setTimeout(r,16); });
+      }
+      if(changed){ made++; try{ await idbPut(kind,rec,{internal:true}); }catch(e){} }
+    }
+  }
+  return made;
 }
 async function startUserSession(acc,pw){
   state.userId=acc.id; state.accountEmail=acc.email; state.unlocked=true;
@@ -4925,7 +5005,7 @@ async function rescueLocalData(){
 var TRASH_DAYS=30;
 function trashKindLabel(kind){ return {photos:"照片",wardrobe:"衣櫃",results:"試穿成品",angleGroups:"多角度底圖"}[kind]||kind; }
 function trashSnapshot(rec){
-  var d={}; for(var k in rec){ if(k!=="dataUrl" && k!=="owner") d[k]=rec[k]; }
+  var d={}; for(var k in rec){ if(k!=="dataUrl" && k!=="owner" && k!=="thumb" && k!=="thumbs") d[k]=rec[k]; }
   if(rec.dataUrl) d.hasImg=1;
   return d;
 }
@@ -4989,7 +5069,7 @@ function renderTrash(){
       "<div class='meta'>刪除於 "+new Date(rec.deletedAt||Date.now()).toLocaleString("zh-TW")+"</div>"+
       "<div class='row'><button class='linklike' data-a='restore'>還原</button><button class='linklike' data-a='purge' style='color:var(--err)'>永久刪除</button></div></div>";
     var img=card.querySelector("img");
-    if(rec.dataUrl){ img.src=rec.dataUrl; } else img.style.display="none";
+    if(rec.dataUrl){ img.src=thumbSrc(rec); } else img.style.display="none";
     card.querySelector("[data-a=restore]").addEventListener("click", function(){
       restoreTrash(kind,rec.id).then(function(){ toast("已還原，稍後會同步回其他裝置。"); });
     });
@@ -5129,7 +5209,7 @@ function renderRecent(){
     var b=document.createElement("button"); b.type="button";
     b.className="rchip"+(on?" on":"");
     b.innerHTML="<img alt='' loading='lazy' decoding='async'/><span>"+esc(w.name)+"</span>";
-    b.querySelector("img").src=w.dataUrl;
+    b.querySelector("img").src=thumbSrc(w);
     b.addEventListener("click", function(){
       if(on){ delete state.selectedWardrobe[w.id]; }
       else{
@@ -5168,7 +5248,7 @@ function renderRecentBase(){
     var d=p.createdAt?new Date(p.createdAt):null;
     var md=d?((d.getMonth()+1)+"/"+d.getDate()):"";
     b.innerHTML="<img alt='' loading='lazy' decoding='async'/><span>"+esc(tag+(md?" "+md:""))+"</span>";
-    b.querySelector("img").src=p.dataUrl;
+    b.querySelector("img").src=thumbSrc(p);
     b.addEventListener("click", function(){
       state.selectedPhotoId=p.id; state.activeAngleGroupId=null; markRecentPick("base", p.id);
       renderPhotos(); renderTryonSummary(); renderAngleGroups(); renderRecentBase();
@@ -5235,7 +5315,9 @@ function localSyncItems(){
   var out=[];
   SYNC_STORES.forEach(function(kind){
     stateArrayOf(kind).forEach(function(rec){
-      var data={}; for(var k in rec){ if(k!=="dataUrl" && k!=="owner") data[k]=rec[k]; }
+      /* thumb／thumbs 是本機清單用的小圖，不上雲端：雲端只收文字，圖片另外走 blob，
+         別台收到後會自己從原圖補一份縮圖（見 backfillThumbs）。 */
+      var data={}; for(var k in rec){ if(k!=="dataUrl" && k!=="owner" && k!=="thumb" && k!=="thumbs") data[k]=rec[k]; }
       if(rec.dataUrl) data.hasImg=1;
       out.push({kind:kind,id:rec.id,updatedAt:rec.updatedAt||rec.createdAt||0,deleted:0,data:data});
     });
@@ -5377,6 +5459,7 @@ async function syncNow(opts){
     if(push.length) saveTombs([]);
     renderAll(); renderDataLine();
     dedupePhotosByFp();
+    queueBackfill(600);
     setSyncStatus("上次同步："+new Date().toLocaleTimeString("zh-TW")+"（上傳 "+push.length+"、圖片 "+blobJobs.length+"）");
   }catch(e){
     var msg=(e&&e.status===401)?"登入已過期，請重新登入":(e.message||String(e));
@@ -5649,6 +5732,11 @@ async function packPlainKey(m){
   if(m.keyEnc && sessionKey){ try{ var k=await decryptSecret(m.keyEnc); if(k) return k; }catch(e){} }
   return m.apiKey||"";
 }
+/* 備份檔不帶縮圖：檔案會變小，匯入後第一次開頁會自己補（backfillThumbs） */
+function stripThumbs(rec){
+  var c={}; for(var k in rec){ if(k!=="thumb" && k!=="thumbs") c[k]=rec[k]; }
+  return c;
+}
 async function buildPack(){
   var models=[];
   for(var i=0;i<state.models.length;i++){
@@ -5658,7 +5746,8 @@ async function buildPack(){
       plainKey:await packPlainKey(m) });
   }
   return { kind:PACK_KIND, v:PACK_VER, exportedAt:Date.now(),
-    photos:state.photos, wardrobe:state.wardrobe, results:state.results, angleGroups:state.angleGroups, models:models };
+    photos:state.photos.map(stripThumbs), wardrobe:state.wardrobe.map(stripThumbs),
+    results:state.results.map(stripThumbs), angleGroups:state.angleGroups.map(stripThumbs), models:models };
 }
 async function encryptPack(obj,pw){
   var salt=newSalt(), iv=new Uint8Array(12); crypto.getRandomValues(iv);
