@@ -1,0 +1,19 @@
+{
+  "name": "cadence-landing",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Cadence 團隊協作平台展示頁，含 Email 註冊／登入／忘記密碼（Resend 寄信）後端。",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "resend": "^4.1.2"
+  }
+}

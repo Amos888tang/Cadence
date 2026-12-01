@@ -1,0 +1,1505 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cadence — 讓團隊的節奏對得上</title>
+<meta name="description" content="Cadence 是把專案、決策與非同步進度放在同一個畫面的協作平台。減少會議，讓每個人都知道下一步。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  /* ===== Design tokens (ui-ux-pro-max: Flat Design / teal + action orange) ===== */
+  :root {
+    --color-primary: #0D9488;
+    --color-primary-strong: #0F766E;   /* button fill: white text passes 4.5:1 */
+    --color-primary-soft: #CCFBF1;
+    --color-secondary: #14B8A6;
+    --color-accent: #EA580C;
+    --color-on-accent: #1A0F08;
+    --color-background: #F0FDFA;
+    --color-surface: #FFFFFF;
+    --color-foreground: #134E4A;
+    --color-body: #334E4B;
+    --color-muted: #E8F1F4;
+    --color-muted-foreground: #4B6360;
+    --color-border: #99F6E4;
+    --color-border-strong: #5EEAD4;
+    --color-ring: #0D9488;
+
+    --font-sans: "Plus Jakarta Sans", "Noto Sans TC", -apple-system, BlinkMacSystemFont,
+                 "Segoe UI", "Microsoft JhengHei", "PingFang TC", sans-serif;
+
+    /* spacing scale: 4/8 rhythm */
+    --space-1: 4px;  --space-2: 8px;  --space-3: 12px; --space-4: 16px;
+    --space-5: 24px; --space-6: 32px; --space-7: 48px; --space-8: 64px;
+    --space-9: 96px; --space-10: 128px;
+
+    --radius-sm: 6px; --radius: 10px; --radius-lg: 16px; --radius-pill: 999px;
+    --maxw: 1200px;
+    --header-h: 68px;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+
+  html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+  }
+
+  body {
+    margin: 0;
+    background: var(--color-background);
+    color: var(--color-foreground);
+    font-family: var(--font-sans);
+    font-size: 16px;
+    line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1, h2, h3, h4 { margin: 0; line-height: 1.2; letter-spacing: -0.02em; font-weight: 800; }
+  p { margin: 0; }
+  a { color: inherit; }
+  img, svg { display: block; }
+  [hidden] { display: none !important; }
+
+  .container { width: 100%; max-width: var(--maxw); margin: 0 auto; padding-inline: var(--space-5); }
+  .stack > * + * { margin-top: var(--space-4); }
+
+  .skip-link {
+    position: absolute; left: var(--space-4); top: -100px;
+    background: var(--color-foreground); color: #fff;
+    padding: var(--space-3) var(--space-4); border-radius: var(--radius);
+    z-index: 100; font-weight: 600;
+  }
+  .skip-link:focus { top: var(--space-4); }
+
+  :where(a, button, summary, input):focus-visible {
+    outline: 3px solid var(--color-ring);
+    outline-offset: 2px;
+    border-radius: var(--radius-sm);
+  }
+
+  /* ===== Buttons ===== */
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2);
+    min-height: 48px; padding: 0 var(--space-5);
+    border-radius: var(--radius); border: 2px solid transparent;
+    font: inherit; font-weight: 700; text-decoration: none; cursor: pointer;
+    transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease;
+  }
+  .btn svg { width: 18px; height: 18px; flex: none; }
+  .btn--primary { background: var(--color-accent); color: var(--color-on-accent); }
+  .btn--primary:hover { background: #C2410C; }
+  .btn--solid { background: var(--color-primary-strong); color: #fff; }
+  .btn--solid:hover { background: #115E59; }
+  .btn--ghost { background: transparent; color: var(--color-foreground); border-color: var(--color-border-strong); }
+  .btn--ghost:hover { background: var(--color-primary-soft); border-color: var(--color-primary); }
+  .btn--block { width: 100%; }
+
+  /* ===== Header ===== */
+  .site-header {
+    position: sticky; top: 0; z-index: 50;
+    background: rgba(240, 253, 250, 0.94);
+    backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--color-border);
+  }
+  .nav {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: var(--space-5); min-height: var(--header-h);
+  }
+  .brand {
+    display: inline-flex; align-items: center; gap: var(--space-2);
+    font-weight: 800; font-size: 1.125rem; text-decoration: none; letter-spacing: -0.01em;
+  }
+  .brand__mark {
+    width: 28px; height: 28px; border-radius: 8px;
+    background: var(--color-primary-strong);
+    display: grid; place-items: center; color: #fff;
+  }
+  .brand__mark svg { width: 16px; height: 16px; }
+  .nav__links { display: none; gap: var(--space-5); list-style: none; margin: 0; padding: 0; }
+  .nav__links a {
+    text-decoration: none; font-weight: 600; font-size: 0.9375rem;
+    color: var(--color-body); padding-block: var(--space-2);
+  }
+  .nav__links a:hover { color: var(--color-primary-strong); }
+  .nav__actions { display: none; gap: var(--space-3); align-items: center; }
+  .nav__toggle {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 48px; height: 48px; border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius); background: var(--color-surface); cursor: pointer;
+  }
+  .nav__toggle svg { width: 22px; height: 22px; }
+  .nav__panel {
+    display: none; padding: var(--space-4) 0 var(--space-5);
+    border-top: 1px solid var(--color-border);
+  }
+  .nav__panel[data-open="true"] { display: block; }
+  .nav__panel ul { list-style: none; margin: 0 0 var(--space-4); padding: 0; }
+  .nav__panel ul a {
+    display: block; padding: var(--space-3) 0; text-decoration: none;
+    font-weight: 600; border-bottom: 1px solid var(--color-border);
+  }
+  .nav__panel .btn { width: 100%; }
+  @media (min-width: 900px) {
+    .nav__links, .nav__actions { display: flex; }
+    .nav__toggle, .nav__panel { display: none !important; }
+  }
+
+  /* ===== Hero ===== */
+  .hero { padding-block: var(--space-8) var(--space-9); }
+  .hero__grid { display: grid; gap: var(--space-7); align-items: center; }
+  .eyebrow {
+    display: inline-flex; align-items: center; gap: var(--space-2);
+    background: var(--color-primary-soft); color: #115E59;
+    border-radius: var(--radius-pill); padding: 6px 14px;
+    font-size: 0.8125rem; font-weight: 700; letter-spacing: 0.01em;
+  }
+  .eyebrow svg { width: 14px; height: 14px; }
+  .hero h1 {
+    font-size: clamp(1.875rem, 3.4vw, 3.25rem);
+    margin-top: var(--space-5); max-width: none;
+  }
+  .hero h1 .line { display: block; }
+  .hero h1 em { font-style: normal; color: var(--color-primary-strong); white-space: nowrap; }
+  .hero__lead {
+    margin-top: var(--space-5); font-size: clamp(1.0625rem, 1rem + 0.3vw, 1.1875rem);
+    color: var(--color-body); max-width: 46ch; text-wrap: pretty;
+  }
+  .hero__actions { margin-top: var(--space-6); display: flex; flex-wrap: wrap; gap: var(--space-3); }
+  .hero__note {
+    margin-top: var(--space-4); display: flex; align-items: center; gap: var(--space-2);
+    font-size: 0.875rem; color: var(--color-muted-foreground);
+  }
+  .hero__note svg { width: 16px; height: 16px; color: var(--color-primary-strong); }
+  @media (min-width: 1024px) {
+    .hero__grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: var(--space-8); }
+  }
+
+  /* ===== Product mockup (pure CSS, flat) ===== */
+  .board {
+    background: var(--color-surface);
+    border: 2px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+  }
+  .board__bar {
+    display: flex; align-items: center; gap: var(--space-2);
+    padding: var(--space-3) var(--space-4);
+    background: var(--color-primary-soft);
+    border-bottom: 2px solid var(--color-border);
+  }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--color-border-strong); }
+  .board__title {
+    margin-left: var(--space-2); font-size: 0.8125rem; font-weight: 700; color: #115E59;
+  }
+  .board__cols {
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-3); padding: var(--space-4);
+    background: var(--color-background);
+  }
+  .col__head {
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 0.6875rem; font-weight: 700; letter-spacing: 0.06em;
+    text-transform: uppercase; color: var(--color-muted-foreground); margin-bottom: var(--space-2);
+  }
+  .col__count {
+    background: var(--color-surface); border: 1px solid var(--color-border);
+    border-radius: var(--radius-pill); padding: 0 7px; font-size: 0.625rem;
+  }
+  .task {
+    background: var(--color-surface); border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm); padding: var(--space-2) var(--space-3);
+    margin-bottom: var(--space-2);
+  }
+  .task__line { height: 7px; border-radius: 4px; background: var(--color-muted); }
+  .task__line + .task__line { margin-top: 6px; }
+  .task__line--sm { width: 62%; }
+  .task__line--xs { width: 38%; }
+  .task--active { border-color: var(--color-primary); background: #F0FDFA; }
+  .task--active .task__line { background: #A7F3D0; }
+  .task__foot { display: flex; align-items: center; justify-content: space-between; margin-top: var(--space-2); }
+  .avatars { display: flex; }
+  .avatar {
+    width: 18px; height: 18px; border-radius: 50%; border: 2px solid #fff;
+    display: grid; place-items: center; font-size: 7px; font-weight: 800; color: #0B3B36;
+    background: #A7F3D0;
+  }
+  .avatar + .avatar { margin-left: -6px; }
+  .avatar--b { background: #FED7AA; }
+  .avatar--c { background: #BFDBFE; }
+  .pill {
+    font-size: 9px; font-weight: 800; padding: 2px 7px; border-radius: 999px;
+    background: #FFEDD5; color: #9A3412;
+  }
+  .pill--ok { background: #D1FAE5; color: #065F46; }
+
+  /* ===== Logos ===== */
+  .logos { padding-block: var(--space-7); border-block: 1px solid var(--color-border); }
+  .logos__label {
+    text-align: center; font-size: 0.8125rem; font-weight: 700;
+    letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-muted-foreground);
+  }
+  .logos__row {
+    margin-top: var(--space-5); display: flex; flex-wrap: wrap;
+    align-items: center; justify-content: center; gap: var(--space-5) var(--space-7);
+    list-style: none; padding: 0;
+  }
+  .logos__row li {
+    font-weight: 800; font-size: 1.0625rem; color: #5E7A77; letter-spacing: 0.01em;
+  }
+
+  /* ===== Sections ===== */
+  .section { padding-block: var(--space-9); }
+  .section__head { max-width: 900px; }
+  .section__head h2 { font-size: clamp(1.625rem, 1.2rem + 2vw, 2.5rem); text-wrap: balance; }
+  .section__head p { margin-top: var(--space-4); color: var(--color-body); font-size: 1.0625rem; max-width: 64ch; text-wrap: pretty; }
+  .kicker {
+    display: block; font-size: 0.8125rem; font-weight: 800; letter-spacing: 0.1em;
+    text-transform: uppercase; color: var(--color-primary-strong); margin-bottom: var(--space-3);
+  }
+
+  /* ===== Stats ===== */
+  .stats { display: grid; gap: var(--space-5); margin-top: var(--space-7); }
+  @media (min-width: 720px) { .stats { grid-template-columns: repeat(3, 1fr); } }
+  .stat {
+    background: var(--color-surface); border: 2px solid var(--color-border);
+    border-radius: var(--radius-lg); padding: var(--space-5);
+  }
+  .stat__num {
+    font-size: 2.25rem; font-weight: 800; line-height: 1; color: var(--color-primary-strong);
+    font-variant-numeric: tabular-nums;
+  }
+  .stat__label { margin-top: var(--space-2); font-weight: 700; }
+  .stat__desc { margin-top: var(--space-2); color: var(--color-muted-foreground); font-size: 0.9375rem; }
+
+  /* ===== Features ===== */
+  .features { display: grid; gap: var(--space-4); margin-top: var(--space-7); }
+  @media (min-width: 720px) { .features { grid-template-columns: repeat(2, 1fr); } }
+  @media (min-width: 1080px) { .features { grid-template-columns: repeat(4, 1fr); } }
+  .feature {
+    background: var(--color-surface); border: 2px solid var(--color-border);
+    border-radius: var(--radius-lg); padding: var(--space-5);
+    transition: border-color 160ms ease, background-color 160ms ease;
+  }
+  .feature:hover { border-color: var(--color-primary); }
+  .feature__icon {
+    width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center;
+    background: var(--color-primary-soft); color: #115E59; margin-bottom: var(--space-4);
+  }
+  .feature__icon svg { width: 22px; height: 22px; }
+  .feature h3 { font-size: 1.0625rem; }
+  .feature p { margin-top: var(--space-2); color: var(--color-body); font-size: 0.9375rem; }
+
+  /* ===== Steps ===== */
+  .steps { display: grid; gap: var(--space-5); margin-top: var(--space-7); counter-reset: step; }
+  @media (min-width: 900px) { .steps { grid-template-columns: repeat(3, 1fr); } }
+  .step { position: relative; padding-top: var(--space-6); border-top: 3px solid var(--color-border); }
+  .step::before {
+    counter-increment: step; content: "0" counter(step);
+    position: absolute; top: -3px; left: 0; transform: translateY(-50%);
+    background: var(--color-background); padding-right: var(--space-3);
+    font-weight: 800; color: var(--color-primary-strong); font-size: 0.875rem;
+    font-variant-numeric: tabular-nums;
+  }
+  .step h3 { font-size: 1.125rem; }
+  .step p { margin-top: var(--space-2); color: var(--color-body); font-size: 0.9375rem; }
+
+  /* ===== Quotes ===== */
+  .quotes { display: grid; gap: var(--space-5); margin-top: var(--space-7); }
+  @media (min-width: 900px) { .quotes { grid-template-columns: repeat(3, 1fr); } }
+  .quote {
+    background: var(--color-surface); border: 2px solid var(--color-border);
+    border-radius: var(--radius-lg); padding: var(--space-5);
+    display: flex; flex-direction: column; gap: var(--space-4);
+  }
+  .quote blockquote { margin: 0; font-size: 1.0625rem; line-height: 1.6; }
+  .quote figcaption {
+    margin: 0; margin-top: auto; display: flex; align-items: center; gap: var(--space-3);
+  }
+  .quote figcaption { font-size: 0.875rem; color: var(--color-muted-foreground); }
+  .quote figcaption strong { display: block; color: var(--color-foreground); font-size: 0.9375rem; }
+  .quote__avatar {
+    width: 40px; height: 40px; border-radius: 50%; flex: none;
+    display: grid; place-items: center; font-weight: 800; font-size: 0.875rem; color: #0B3B36;
+    background: #A7F3D0;
+  }
+  .quote__avatar--b { background: #FED7AA; }
+  .quote__avatar--c { background: #BFDBFE; }
+
+  /* ===== Pricing ===== */
+  .pricing__top {
+    display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between;
+    gap: var(--space-5);
+  }
+  .toggle {
+    display: inline-flex; background: var(--color-surface); padding: 4px;
+    border: 2px solid var(--color-border); border-radius: var(--radius-pill); gap: 4px;
+  }
+  .toggle button {
+    font: inherit; font-weight: 700; font-size: 0.875rem; cursor: pointer;
+    min-height: 40px; padding: 0 var(--space-4); border: 0; border-radius: var(--radius-pill);
+    background: transparent; color: var(--color-body);
+  }
+  .toggle button[aria-pressed="true"] { background: var(--color-primary-strong); color: #fff; }
+  .plans { display: grid; gap: var(--space-5); margin-top: var(--space-7); }
+  @media (min-width: 900px) { .plans { grid-template-columns: repeat(3, 1fr); align-items: stretch; } }
+  .plan {
+    background: var(--color-surface); border: 2px solid var(--color-border);
+    border-radius: var(--radius-lg); padding: var(--space-6);
+    display: flex; flex-direction: column; gap: var(--space-5);
+  }
+  .plan--featured { border-color: var(--color-primary); background: #FFFFFF; }
+  .plan__badge {
+    align-self: flex-start; background: var(--color-primary-soft); color: #115E59;
+    font-size: 0.75rem; font-weight: 800; letter-spacing: 0.04em;
+    padding: 4px 10px; border-radius: var(--radius-pill);
+  }
+  .plan h3 { font-size: 1.125rem; }
+  .plan__price { display: flex; align-items: baseline; gap: 6px; margin-top: var(--space-2); }
+  .plan__amount { font-size: 2.5rem; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+  .plan__per { font-size: 0.875rem; color: var(--color-muted-foreground); }
+  .plan__desc { color: var(--color-body); font-size: 0.9375rem; }
+  .plan ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); }
+  .plan li { display: flex; gap: var(--space-2); font-size: 0.9375rem; color: var(--color-body); }
+  .plan li svg { width: 18px; height: 18px; flex: none; margin-top: 3px; color: var(--color-primary-strong); }
+  .plan__cta { margin-top: auto; }
+
+  /* ===== FAQ ===== */
+  .faq { margin-top: var(--space-7); border-top: 2px solid var(--color-border); }
+  .faq details { border-bottom: 2px solid var(--color-border); }
+  .faq summary {
+    cursor: pointer; list-style: none; padding: var(--space-5) 0;
+    font-weight: 700; font-size: 1.0625rem; display: flex; justify-content: space-between; gap: var(--space-4);
+  }
+  .faq summary::-webkit-details-marker { display: none; }
+  .faq summary svg { width: 20px; height: 20px; flex: none; transition: transform 180ms ease; color: var(--color-primary-strong); }
+  .faq details[open] summary svg { transform: rotate(45deg); }
+  .faq p { padding-bottom: var(--space-5); color: var(--color-body); max-width: 68ch; }
+
+  /* ===== Final CTA ===== */
+  .final {
+    background: var(--color-primary-strong); color: #fff;
+    padding-block: var(--space-9);
+  }
+  .final h2 { font-size: clamp(1.75rem, 1.3rem + 2vw, 2.75rem); max-width: 20ch; }
+  .final p { margin-top: var(--space-4); color: #CCFBF1; max-width: 720px; font-size: 1.0625rem; text-wrap: pretty; }
+  .final__actions { margin-top: var(--space-6); display: flex; flex-wrap: wrap; gap: var(--space-3); }
+  .final .btn--ghost { border-color: #99F6E4; color: #fff; }
+  .final .btn--ghost:hover { background: #115E59; }
+
+  /* ===== Footer ===== */
+  .site-footer { background: var(--color-background); padding-block: var(--space-7); border-top: 1px solid var(--color-border); }
+  .footer__grid { display: grid; gap: var(--space-6); }
+  @media (min-width: 760px) { .footer__grid { grid-template-columns: 1.6fr 1fr 1fr 1fr; } }
+  .footer__tag { margin-top: var(--space-3); color: var(--color-muted-foreground); font-size: 0.9375rem; max-width: 34ch; }
+  .footer h3 { font-size: 0.8125rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-muted-foreground); }
+  .footer ul { list-style: none; margin: var(--space-4) 0 0; padding: 0; display: grid; gap: var(--space-3); }
+  .footer a { text-decoration: none; font-size: 0.9375rem; color: var(--color-body); }
+  .footer a:hover { color: var(--color-primary-strong); text-decoration: underline; }
+  .footer__bottom {
+    margin-top: var(--space-7); padding-top: var(--space-5); border-top: 1px solid var(--color-border);
+    display: flex; flex-wrap: wrap; gap: var(--space-3); justify-content: space-between;
+    font-size: 0.875rem; color: var(--color-muted-foreground);
+  }
+
+  .sr-only {
+    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+    overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0;
+  }
+
+  /* ===== Auth user pill & Modal dialog (native <dialog>) ===== */
+  .nav__user {
+    display: inline-flex; align-items: center; gap: var(--space-2);
+    background: var(--color-surface); border: 2px solid var(--color-border);
+    border-radius: var(--radius-pill); padding: 4px 12px 4px 6px;
+    font-size: 0.875rem; font-weight: 700; color: var(--color-foreground);
+    max-width: 240px;
+  }
+  .nav__user-avatar {
+    width: 28px; height: 28px; border-radius: 50%; flex: none;
+    background: var(--color-primary-strong); color: #fff;
+    display: grid; place-items: center; font-size: 0.75rem; font-weight: 800;
+  }
+  .nav__user-name {
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .nav__panel-actions {
+    display: grid; gap: var(--space-2);
+  }
+  .nav__panel-user {
+    display: flex; align-items: center; justify-content: space-between; gap: var(--space-3);
+    padding: var(--space-3); background: var(--color-surface);
+    border: 1px solid var(--color-border); border-radius: var(--radius);
+    font-size: 0.9375rem; font-weight: 700;
+  }
+
+  dialog.auth-dialog {
+    width: min(460px, calc(100vw - 32px));
+    max-height: calc(100dvh - 32px);
+    margin: auto;
+    padding: 0;
+    border: 2px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+    color: var(--color-foreground);
+    overflow: auto;
+  }
+  dialog.auth-dialog:modal {
+    overscroll-behavior: contain;
+  }
+  dialog.auth-dialog::backdrop {
+    background: rgba(19, 78, 74, 0.48);
+    backdrop-filter: blur(3px);
+    overflow: hidden;
+    overscroll-behavior: contain;
+  }
+  .auth-dialog__inner {
+    padding: var(--space-6);
+  }
+  .auth-dialog__head {
+    display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-4);
+    margin-bottom: var(--space-5);
+  }
+  .auth-dialog__title {
+    font-size: 1.5rem; line-height: 1.25;
+  }
+  .auth-dialog__sub {
+    margin-top: var(--space-2); font-size: 0.9375rem; color: var(--color-body);
+  }
+  .auth-dialog__close {
+    flex: none; display: inline-flex; align-items: center; justify-content: center;
+    width: 44px; height: 44px; margin: -6px -6px 0 0;
+    border: 1px solid var(--color-border); border-radius: var(--radius);
+    background: var(--color-background); color: var(--color-foreground); cursor: pointer;
+  }
+  .auth-dialog__close:hover {
+    background: var(--color-primary-soft); border-color: var(--color-primary);
+  }
+  .auth-dialog__close svg { width: 20px; height: 20px; }
+
+  .auth-notice {
+    display: flex; align-items: flex-start; gap: var(--space-2);
+    padding: var(--space-3) var(--space-4);
+    margin-bottom: var(--space-4);
+    border-radius: var(--radius); border: 2px solid var(--color-border-strong);
+    background: var(--color-background); color: var(--color-foreground);
+    font-size: 0.9375rem; font-weight: 600;
+  }
+  .auth-notice--error {
+    background: #FFF7ED; border-color: #EA580C; color: #9A3412;
+  }
+  .auth-notice--success {
+    background: #ECFDF5; border-color: #0D9488; color: #065F46;
+  }
+
+  .auth-form {
+    display: grid; gap: var(--space-4);
+  }
+  .field {
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  .field__head {
+    display: flex; align-items: center; justify-content: space-between; gap: var(--space-2);
+  }
+  .field label {
+    font-size: 0.9375rem; font-weight: 700; color: var(--color-foreground);
+  }
+  .field input {
+    width: 100%; min-height: 48px; padding: 0.65rem 0.875rem;
+    font: inherit; font-size: max(1rem, 1em);
+    color: var(--color-foreground); background: var(--color-surface);
+    border: 2px solid #76938F; border-radius: var(--radius);
+    transition: border-color 140ms ease, background-color 140ms ease;
+  }
+  .field input:focus-visible {
+    border-color: var(--color-primary-strong);
+  }
+  .field input:user-invalid {
+    border-color: #C2410C; background: #FFFBF7;
+  }
+  .field__hint {
+    font-size: 0.8125rem; color: var(--color-muted-foreground);
+  }
+  .pw-wrap {
+    position: relative; display: flex; align-items: center;
+  }
+  .pw-wrap input {
+    padding-inline-end: 68px;
+  }
+  .pw-toggle {
+    position: absolute; inset-inline-end: 6px;
+    min-height: 36px; padding: 0 10px;
+    border: 1px solid var(--color-border-strong); border-radius: var(--radius-sm);
+    background: var(--color-background); color: var(--color-foreground);
+    font: inherit; font-size: 0.8125rem; font-weight: 700; cursor: pointer;
+  }
+  .pw-toggle:hover {
+    background: var(--color-primary-soft);
+  }
+  .auth-link {
+    background: none; border: 0; padding: 4px 2px;
+    font: inherit; font-size: 0.875rem; font-weight: 700;
+    color: var(--color-primary-strong); text-decoration: underline; cursor: pointer;
+  }
+  .auth-link:hover { color: #115E59; }
+  .auth-footer {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: center;
+    gap: var(--space-2) var(--space-3);
+    margin-top: var(--space-2); padding-top: var(--space-4);
+    border-top: 1px solid var(--color-border);
+    font-size: 0.9375rem; color: var(--color-body);
+  }
+  .btn:disabled {
+    opacity: 0.65; cursor: wait;
+  }
+  @media (pointer: coarse) {
+    .field input { min-height: 52px; }
+  }
+</style>
+</head>
+<body>
+<a class="skip-link" href="#main">跳到主要內容</a>
+
+<header class="site-header">
+  <div class="container">
+    <nav class="nav" aria-label="主要導覽">
+      <a class="brand" href="#top">
+        <span class="brand__mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>
+        </span>
+        Cadence
+      </a>
+
+      <ul class="nav__links">
+        <li><a href="#features">功能</a></li>
+        <li><a href="#how">運作方式</a></li>
+        <li><a href="#pricing">定價</a></li>
+        <li><a href="#faq">常見問題</a></li>
+      </ul>
+
+      <div class="nav__actions">
+        <div id="authGuestActions" style="display:flex;gap:var(--space-3);align-items:center">
+          <button class="btn btn--ghost" type="button" data-auth-open="login">登入</button>
+          <button class="btn btn--primary" type="button" data-auth-open="register">免費開始</button>
+        </div>
+        <div id="authUserActions" style="display:flex;gap:var(--space-3);align-items:center" hidden>
+          <span class="nav__user" id="navUserBadge">
+            <span class="nav__user-avatar" id="navUserAvatar" aria-hidden="true">U</span>
+            <span class="nav__user-name" id="navUserName"></span>
+          </span>
+          <button class="btn btn--ghost" type="button" data-auth-logout>登出</button>
+        </div>
+      </div>
+
+      <button class="nav__toggle" type="button" id="navToggle" aria-expanded="false" aria-controls="navPanel" aria-label="開啟選單">
+        <svg id="navIconOpen" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        <svg id="navIconClose" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" hidden><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </nav>
+
+    <div class="nav__panel" id="navPanel" data-open="false">
+      <ul>
+        <li><a href="#features">功能</a></li>
+        <li><a href="#how">運作方式</a></li>
+        <li><a href="#pricing">定價</a></li>
+        <li><a href="#faq">常見問題</a></li>
+      </ul>
+      <div class="nav__panel-actions" id="mobileGuestActions">
+        <button class="btn btn--ghost" type="button" data-auth-open="login">登入</button>
+        <button class="btn btn--primary" type="button" data-auth-open="register">免費開始</button>
+      </div>
+      <div class="nav__panel-actions" id="mobileUserActions" hidden>
+        <div class="nav__panel-user">
+          <span id="mobileUserName"></span>
+          <button class="auth-link" type="button" data-auth-logout>登出</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+  <section class="hero" id="top">
+    <div class="container">
+      <div class="hero__grid">
+        <div>
+          <span class="eyebrow">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 4.5 13.5H11l-1 8.5 8.5-11.5H12z"/></svg>
+            非同步優先的團隊工作台
+          </span>
+
+          <h1>
+            <span class="line">讓團隊的節奏<em>對得上</em>，</span>
+            <span class="line">會議少一半。</span>
+          </h1>
+
+          <p class="hero__lead">
+            Cadence 把專案、決策與進度放在同一個畫面。誰在做什麼、卡在哪、下一步是什麼，一眼看完，不必再開一場同步會議。
+          </p>
+
+          <div class="hero__actions">
+            <button class="btn btn--primary" type="button" data-auth-open="register">
+              免費開始
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+            </button>
+            <a class="btn btn--ghost" href="#how">看它怎麼運作</a>
+          </div>
+
+          <p class="hero__note">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+            14 天全功能試用，不需要信用卡
+          </p>
+        </div>
+
+        <div>
+          <div class="board" role="img" aria-label="Cadence 看板示意：三個欄位（待辦、進行中、完成）陳列任務卡片，進行中的卡片標示了負責人與截止標籤。">
+            <div class="board__bar">
+              <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+              <span class="board__title">產品改版 · 第 8 週</span>
+            </div>
+            <div class="board__cols">
+              <div class="col">
+                <div class="col__head"><span>待辦</span><span class="col__count">4</span></div>
+                <div class="task">
+                  <div class="task__line" style="width:86%"></div>
+                  <div class="task__line task__line--sm"></div>
+                  <div class="task__foot">
+                    <div class="avatars"><span class="avatar">YC</span><span class="avatar avatar--b">LH</span></div>
+                  </div>
+                </div>
+                <div class="task">
+                  <div class="task__line" style="width:72%"></div>
+                  <div class="task__foot"><div class="avatars"><span class="avatar avatar--c">TH</span></div></div>
+                </div>
+                <div class="task">
+                  <div class="task__line" style="width:90%"></div>
+                  <div class="task__line task__line--xs"></div>
+                </div>
+              </div>
+
+              <div class="col">
+                <div class="col__head"><span>進行中</span><span class="col__count">2</span></div>
+                <div class="task task--active">
+                  <div class="task__line" style="width:92%"></div>
+                  <div class="task__line task__line--sm"></div>
+                  <div class="task__foot">
+                    <div class="avatars"><span class="avatar">YC</span></div>
+                    <span class="pill">今天</span>
+                  </div>
+                </div>
+                <div class="task">
+                  <div class="task__line" style="width:64%"></div>
+                  <div class="task__foot">
+                    <div class="avatars"><span class="avatar avatar--b">LH</span><span class="avatar avatar--c">TH</span></div>
+                    <span class="pill">週五</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="col">
+                <div class="col__head"><span>完成</span><span class="col__count">7</span></div>
+                <div class="task">
+                  <div class="task__line" style="width:78%"></div>
+                  <div class="task__foot"><span class="pill pill--ok">已驗收</span></div>
+                </div>
+                <div class="task">
+                  <div class="task__line" style="width:84%"></div>
+                  <div class="task__line task__line--xs"></div>
+                  <div class="task__foot"><span class="pill pill--ok">已驗收</span></div>
+                </div>
+                <div class="task">
+                  <div class="task__line" style="width:56%"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="logos" aria-label="使用 Cadence 的團隊">
+    <div class="container">
+      <p class="logos__label">超過 3,000 個產品團隊用來對齊工作</p>
+      <ul class="logos__row">
+        <li>北極光設計</li>
+        <li>大樹金融</li>
+        <li>好日子電商</li>
+        <li>海線物流</li>
+        <li>格柵工作室</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="section" id="problem">
+    <div class="container">
+      <div class="section__head">
+        <span class="kicker">問題不在能力，在節奏</span>
+        <h2>資訊散在五個地方，團隊就只能一直開會。</h2>
+        <p>
+          規格在文件、進度在試算表、決策在聊天室、截止日在行事曆。每次有人問「這件事現在到哪了」，你就得再開一次會。
+        </p>
+      </div>
+
+      <div class="stats">
+        <div class="stat">
+          <div class="stat__num">4.2 小時</div>
+          <p class="stat__label">每人每週花在找狀態</p>
+          <p class="stat__desc">切換工具、翻對話、確認誰改了什麼。</p>
+        </div>
+        <div class="stat">
+          <div class="stat__num">1 / 3</div>
+          <p class="stat__label">的會議只是同步進度</p>
+          <p class="stat__desc">這些內容本來應該在畫面上就看得到。</p>
+        </div>
+        <div class="stat">
+          <div class="stat__num">2.5 天</div>
+          <p class="stat__label">決策落地前的平均等待</p>
+          <p class="stat__desc">因為沒有人確定結論已經拍板。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="features">
+    <div class="container">
+      <div class="section__head">
+        <span class="kicker">Core features</span>
+        <h2>四個地方，把「現在到哪了」講清楚。</h2>
+        <p>不是再一個待辦清單，而是讓狀態自己浮上來的工作台。</p>
+      </div>
+
+      <div class="features">
+        <article class="feature">
+          <div class="feature__icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+          </div>
+          <h3>看板與時間軸同步</h3>
+          <p>同一份工作，用看板看流動、用時間軸看依賴。改一邊，另一邊自動跟上。</p>
+        </article>
+
+        <article class="feature">
+          <div class="feature__icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.4 8.4 0 0 1-8.5 8.5 8.9 8.9 0 0 1-3.8-.9L3 21l1.9-5.7A8.4 8.4 0 0 1 4 11.5 8.5 8.5 0 0 1 12.5 3 8.4 8.4 0 0 1 21 11.5z"/></svg>
+          </div>
+          <h3>決策留痕</h3>
+          <p>每個決定都掛在對應的工作上：誰拍的板、為什麼、什麼時候改的，事後不用再問一輪。</p>
+        </article>
+
+        <article class="feature">
+          <div class="feature__icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v4M12 18v4M4.9 4.9l2.8 2.8M16.3 16.3l2.8 2.8M2 12h4M18 12h4M4.9 19.1l2.8-2.8M16.3 7.7l2.8-2.8"/></svg>
+          </div>
+          <h3>非同步進度廣播</h3>
+          <p>每天一封自動摘要：昨天完成什麼、今天卡在哪、需要誰回覆。不想開的會就不必開。</p>
+        </article>
+
+        <article class="feature">
+          <div class="feature__icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+          </div>
+          <h3>權限與稽核</h3>
+          <p>專案層級權限、完整變更紀錄、SSO 與 SCIM。該藏的東西不會出現在錯的人畫面上。</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="how">
+    <div class="container">
+      <div class="section__head">
+        <span class="kicker">How it works</span>
+        <h2>三個步驟，第一週就能跑起來。</h2>
+      </div>
+
+      <div class="steps">
+        <div class="step">
+          <h3>匯入現有專案</h3>
+          <p>從 Jira、Asana、Trello 或一份試算表匯入。欄位對應有預設規則，十分鐘內建好第一個工作區。</p>
+        </div>
+        <div class="step">
+          <h3>設定你的節奏</h3>
+          <p>選擇每週或每日的摘要時間、誰需要看到什麼。系統會依團隊時區自動送出。</p>
+        </div>
+        <div class="step">
+          <h3>把會開成例外</h3>
+          <p>日常進度交給看板與摘要，只有真的需要討論的題目才排會議。多數團隊在第三週減少三成會議。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="testimonials">
+    <div class="container">
+      <div class="section__head">
+        <span class="kicker">使用者怎麼說</span>
+        <h2>先看到狀態，再決定要不要開口。</h2>
+      </div>
+
+      <div class="quotes">
+        <figure class="quote">
+          <blockquote>「以前每週一早上要花四十分鐘對進度，現在大家自己看摘要，那場會直接刪掉。」</blockquote>
+          <figcaption class="quote__by">
+            <span class="quote__avatar" aria-hidden="true">陳</span>
+            <span><strong>陳怡君</strong>產品經理 · 北極光設計</span>
+          </figcaption>
+        </figure>
+
+        <figure class="quote">
+          <blockquote>「決策留痕對我們最有用。三個月後回頭查為什麼當初這樣選，答案還在工作上。」</blockquote>
+          <figcaption class="quote__by">
+            <span class="quote__avatar quote__avatar--b" aria-hidden="true">林</span>
+            <span><strong>林宏儒</strong>工程主管 · 大樹金融</span>
+          </figcaption>
+        </figure>
+
+        <figure class="quote">
+          <blockquote>「跨時區的團隊最有感。早上進辦公室，昨天的結論已經整理好在等你了。」</blockquote>
+          <figcaption class="quote__by">
+            <span class="quote__avatar quote__avatar--c" aria-hidden="true">吳</span>
+            <span><strong>吳姵瑄</strong>營運總監 · 海線物流</span>
+          </figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="pricing">
+    <div class="container">
+      <div class="pricing__top">
+        <div class="section__head">
+          <span class="kicker">Pricing</span>
+          <h2>按人頭計價，隨時可以停。</h2>
+          <p>所有方案都含 14 天全功能試用。年繳省 20%。</p>
+        </div>
+
+        <div class="toggle" role="group" aria-label="計價週期">
+          <button type="button" id="btnMonthly" aria-pressed="true">月繳</button>
+          <button type="button" id="btnYearly" aria-pressed="false">年繳（省 20%）</button>
+        </div>
+      </div>
+
+      <div class="plans">
+        <div class="plan">
+          <div>
+            <h3>Starter</h3>
+            <p class="plan__price">
+              <span class="plan__amount" data-monthly="0" data-yearly="0">$0</span>
+              <span class="plan__per" data-per>／每位使用者 · 月</span>
+            </p>
+            <p class="plan__desc">給剛開始對齊節奏的小團隊。</p>
+          </div>
+          <ul>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>最多 5 位成員</li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>3 個進行中專案</li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>看板、時間軸、每週摘要</li>
+          </ul>
+          <button class="btn btn--ghost btn--block plan__cta" type="button" data-auth-open="register">免費使用</button>
+        </div>
+
+        <div class="plan plan--featured">
+          <div>
+            <span class="plan__badge">最多團隊選擇</span>
+            <h3 style="margin-top:16px">Team</h3>
+            <p class="plan__price">
+              <span class="plan__amount" data-monthly="380" data-yearly="304">$380</span>
+              <span class="plan__per" data-per>／每位使用者 · 月</span>
+            </p>
+            <p class="plan__desc">給需要決策留痕與跨團隊協作的成長型團隊。</p>
+          </div>
+          <ul>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>不限成員與專案數</li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>決策留痕與變更紀錄</li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>每日／每週摘要自訂</li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>與 Slack、Teams、GitHub 整合</li>
+          </ul>
+          <button class="btn btn--primary btn--block plan__cta" type="button" data-auth-open="register">開始 14 天試用</button>
+        </div>
+
+        <div class="plan">
+          <div>
+            <h3>Enterprise</h3>
+            <p class="plan__price">
+              <span class="plan__amount">洽詢</span>
+            </p>
+            <p class="plan__desc">給有採購流程、資安審查與稽核需求的組織。</p>
+          </div>
+          <ul>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>SSO、SCIM、稽核匯出</li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>專屬成功經理</li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>99.9% SLA 與資料落地選項</li>
+          </ul>
+          <a class="btn btn--ghost btn--block plan__cta" href="#signup">聯絡我們</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="faq">
+    <div class="container">
+      <div class="section__head">
+        <span class="kicker">常見問題</span>
+        <h2>還沒決定的，這裡先回答。</h2>
+      </div>
+
+      <div class="faq">
+        <details>
+          <summary>
+            可以從 Jira 或 Trello 搬過來嗎？
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          </summary>
+          <p>可以。匯入工具支援 Jira、Asana、Trello 與 CSV，會保留負責人、標籤、截止日與留言。匯入後有 30 天的原系統對照期，確認沒有漏資料再切換。</p>
+        </details>
+
+        <details>
+          <summary>
+            已經在用 Slack，還需要 Cadence 嗎？
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          </summary>
+          <p>需要，兩者負責不同的事。Slack 處理即時對話，Cadence 保存工作狀態與決策。整合後 Slack 只跳出「需要你決定」的通知，其餘留在 Cadence。</p>
+        </details>
+
+        <details>
+          <summary>
+            資料放在哪裡？有稽核紀錄嗎？
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          </summary>
+          <p>預設存放於新加坡區，Enterprise 可選日本或歐洲區。所有欄位變更都有時間戳與操作者紀錄，可匯出 CSV 交給稽核。</p>
+        </details>
+
+        <details>
+          <summary>
+            試用結束會自動扣款嗎？
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          </summary>
+          <p>不會。試用不需要信用卡，結束後自動降回 Starter 方案，資料完整保留 90 天，隨時可以再升級。</p>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <section class="final" id="signup">
+    <div class="container">
+      <h2>下週的進度，讓它自己說話。</h2>
+      <p>14 天全功能試用，不需要信用卡。十分鐘建好第一個工作區，第一週就能少開一場會。</p>
+      <div class="final__actions">
+        <button class="btn btn--primary" type="button" data-auth-open="register">
+          免費開始
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+        </button>
+        <a class="btn btn--ghost" href="#pricing">看定價</a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="container">
+    <div class="footer__grid">
+      <div>
+        <a class="brand" href="#top">
+          <span class="brand__mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>
+          </span>
+          Cadence
+        </a>
+        <p class="footer__tag">把專案、決策與進度放在同一個畫面的團隊工作台。</p>
+      </div>
+
+      <div class="footer">
+        <h3>產品</h3>
+        <ul>
+          <li><a href="#features">功能</a></li>
+          <li><a href="#pricing">定價</a></li>
+          <li><a href="#how">匯入工具</a></li>
+          <li><a href="#faq">整合</a></li>
+        </ul>
+      </div>
+
+      <div class="footer">
+        <h3>資源</h3>
+        <ul>
+          <li><a href="#faq">說明中心</a></li>
+          <li><a href="#how">導入指南</a></li>
+          <li><a href="#testimonials">案例</a></li>
+          <li><a href="#top">API 文件</a></li>
+        </ul>
+      </div>
+
+      <div class="footer">
+        <h3>公司</h3>
+        <ul>
+          <li><a href="#top">關於我們</a></li>
+          <li><a href="#top">隱私權</a></li>
+          <li><a href="#top">服務條款</a></li>
+          <li><a href="#signup">聯絡</a></li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="footer__bottom">
+      <span>© 2026 Cadence. 本頁為設計示範，公司與人名皆為虛構。</span>
+      <span>繁體中文（台灣）</span>
+    </div>
+  </div>
+</footer>
+
+<dialog id="authDialog" class="auth-dialog" closedby="any" aria-labelledby="authTitle">
+  <div class="auth-dialog__inner">
+    <div class="auth-dialog__head">
+      <div>
+        <h1 class="auth-dialog__title" id="authTitle" tabindex="-1">登入 Cadence</h1>
+        <p class="auth-dialog__sub" id="authSub">使用你的 Email 與密碼繼續工作。</p>
+      </div>
+      <button class="auth-dialog__close" type="button" id="authClose" aria-label="關閉視窗">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+
+    <div id="authNotice" class="auth-notice" role="status" aria-live="polite" hidden></div>
+
+    <!-- 1. 登入表單 -->
+    <form id="formLogin" class="auth-form" action="/api/auth/login" method="POST" aria-labelledby="authTitle">
+      <div class="field">
+        <label for="loginEmail">電子郵件 <span aria-hidden="true">*</span></label>
+        <input id="loginEmail" name="email" type="email" autocomplete="username" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="next" required>
+      </div>
+
+      <div class="field">
+        <div class="field__head">
+          <label for="loginPassword">密碼 <span aria-hidden="true">*</span></label>
+          <button class="auth-link" type="button" data-auth-switch="forgot">忘記密碼？</button>
+        </div>
+        <div class="pw-wrap">
+          <input id="loginPassword" name="password" type="password" autocomplete="current-password" enterkeyhint="done" required>
+          <button class="pw-toggle" type="button" data-pw-toggle="loginPassword" aria-pressed="false" aria-label="顯示密碼">顯示</button>
+        </div>
+      </div>
+
+      <button class="btn btn--primary btn--block" type="submit">登入 Cadence</button>
+
+      <div class="auth-footer">
+        <span>還沒有帳號？</span>
+        <button class="auth-link" type="button" data-auth-switch="register">免費註冊</button>
+      </div>
+    </form>
+
+    <!-- 2. 免費註冊表單 -->
+    <form id="formRegister" class="auth-form" action="/api/auth/register" method="POST" aria-labelledby="authTitle" hidden>
+      <div class="field">
+        <label for="regName">姓名 <span aria-hidden="true">*</span></label>
+        <input id="regName" name="name" type="text" autocomplete="name" maxlength="80" enterkeyhint="next" required>
+      </div>
+
+      <div class="field">
+        <label for="regEmail">電子郵件 <span aria-hidden="true">*</span></label>
+        <input id="regEmail" name="email" type="email" autocomplete="username" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="next" required>
+      </div>
+
+      <div class="field">
+        <label for="regPassword">密碼 <span aria-hidden="true">*</span></label>
+        <div class="pw-wrap">
+          <input id="regPassword" name="password" type="password" autocomplete="new-password" minlength="8" maxlength="128" aria-describedby="regPwHint" enterkeyhint="done" required>
+          <button class="pw-toggle" type="button" data-pw-toggle="regPassword" aria-pressed="false" aria-label="顯示密碼">顯示</button>
+        </div>
+        <span id="regPwHint" class="field__hint">至少 8 個字元，支援密碼管理工具自動產生與貼上。</span>
+      </div>
+
+      <button class="btn btn--primary btn--block" type="submit">建立免費帳號</button>
+
+      <div class="auth-footer">
+        <span>已經有帳號？</span>
+        <button class="auth-link" type="button" data-auth-switch="login">返回登入</button>
+      </div>
+    </form>
+
+    <!-- 3. 忘記密碼 Step 1：透過 Resend 寄送 6 位數驗證碼 -->
+    <form id="formForgot" class="auth-form" action="/api/auth/forgot-password" method="POST" aria-labelledby="authTitle" hidden>
+      <div class="field">
+        <label for="forgotEmail">註冊時的電子郵件 <span aria-hidden="true">*</span></label>
+        <input id="forgotEmail" name="email" type="email" autocomplete="username" autocorrect="off" autocapitalize="none" spellcheck="false" aria-describedby="forgotHint" enterkeyhint="done" required>
+        <span id="forgotHint" class="field__hint">我們會透過 Resend 寄出 6 位數驗證碼至你的信箱（15 分鐘內有效）。</span>
+      </div>
+
+      <button class="btn btn--primary btn--block" type="submit">寄送 6 位數驗證碼</button>
+
+      <div class="auth-footer">
+        <button class="auth-link" type="button" data-auth-switch="reset">已收到驗證碼？直接重設</button>
+        <button class="auth-link" type="button" data-auth-switch="login">返回登入</button>
+      </div>
+    </form>
+
+    <!-- 4. 忘記密碼 Step 2：輸入 6 位數驗證碼與新密碼 -->
+    <form id="formReset" class="auth-form" action="/api/auth/reset-password" method="POST" aria-labelledby="authTitle" hidden>
+      <div class="field">
+        <label for="resetEmail">電子郵件 <span aria-hidden="true">*</span></label>
+        <input id="resetEmail" name="email" type="email" autocomplete="username" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="next" required>
+      </div>
+
+      <div class="field">
+        <label for="resetCode">6 位數驗證碼 <span aria-hidden="true">*</span></label>
+        <input id="resetCode" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" autocorrect="off" autocapitalize="none" spellcheck="false" pattern="[0-9]{6}" maxlength="6" aria-describedby="resetCodeHint" enterkeyhint="next" required>
+        <span id="resetCodeHint" class="field__hint">請輸入信件中的 6 位數字驗證碼。</span>
+      </div>
+
+      <div class="field">
+        <label for="resetPassword">新密碼 <span aria-hidden="true">*</span></label>
+        <div class="pw-wrap">
+          <input id="resetPassword" name="newPassword" type="password" autocomplete="new-password" minlength="8" maxlength="128" aria-describedby="resetPwHint" enterkeyhint="done" required>
+          <button class="pw-toggle" type="button" data-pw-toggle="resetPassword" aria-pressed="false" aria-label="顯示密碼">顯示</button>
+        </div>
+        <span id="resetPwHint" class="field__hint">至少 8 個字元。</span>
+      </div>
+
+      <button class="btn btn--primary btn--block" type="submit">確認重設密碼</button>
+
+      <div class="auth-footer">
+        <button class="auth-link" type="button" data-auth-switch="forgot">重新寄送驗證碼</button>
+        <button class="auth-link" type="button" data-auth-switch="login">返回登入</button>
+      </div>
+    </form>
+  </div>
+</dialog>
+
+<script>
+  // 行動版選單
+  (function () {
+    var btn = document.getElementById('navToggle');
+    var panel = document.getElementById('navPanel');
+    var openIcon = document.getElementById('navIconOpen');
+    var closeIcon = document.getElementById('navIconClose');
+    if (!btn || !panel) return;
+
+    function setOpen(open) {
+      panel.setAttribute('data-open', open ? 'true' : 'false');
+      btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      btn.setAttribute('aria-label', open ? '關閉選單' : '開啟選單');
+      if (open) {
+        openIcon.setAttribute('hidden', '');
+        closeIcon.removeAttribute('hidden');
+      } else {
+        closeIcon.setAttribute('hidden', '');
+        openIcon.removeAttribute('hidden');
+      }
+    }
+
+    btn.addEventListener('click', function () {
+      setOpen(btn.getAttribute('aria-expanded') !== 'true');
+    });
+
+    panel.addEventListener('click', function (e) {
+      if (e.target.closest('a, button')) setOpen(false);
+    });
+
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && btn.getAttribute('aria-expanded') === 'true') {
+        setOpen(false);
+        btn.focus();
+      }
+    });
+  })();
+
+  // 計價週期切換
+  (function () {
+    var monthly = document.getElementById('btnMonthly');
+    var yearly = document.getElementById('btnYearly');
+    if (!monthly || !yearly) return;
+
+    function render(period) {
+      var isYearly = period === 'yearly';
+      monthly.setAttribute('aria-pressed', isYearly ? 'false' : 'true');
+      yearly.setAttribute('aria-pressed', isYearly ? 'true' : 'false');
+
+      document.querySelectorAll('[data-monthly]').forEach(function (el) {
+        var value = isYearly ? el.dataset.yearly : el.dataset.monthly;
+        el.textContent = Number(value) === 0 ? '$0' : '$' + value;
+      });
+
+      document.querySelectorAll('[data-per]').forEach(function (el) {
+        el.textContent = isYearly ? '／每位使用者 · 月（年繳）' : '／每位使用者 · 月';
+      });
+    }
+
+    monthly.addEventListener('click', function () { render('monthly'); });
+    yearly.addEventListener('click', function () { render('yearly'); });
+  })();
+
+  // Email 註冊／登入／忘記密碼（Resend 6 位數驗證碼）
+  (function () {
+    var dialog = document.getElementById('authDialog');
+    if (!dialog) return;
+
+    var titleEl = document.getElementById('authTitle');
+    var subEl = document.getElementById('authSub');
+    var noticeEl = document.getElementById('authNotice');
+    var closeBtn = document.getElementById('authClose');
+
+    var forms = {
+      login: document.getElementById('formLogin'),
+      register: document.getElementById('formRegister'),
+      forgot: document.getElementById('formForgot'),
+      reset: document.getElementById('formReset'),
+    };
+
+    var viewMeta = {
+      login: { title: '登入 Cadence', sub: '使用你的 Email 與密碼繼續工作。' },
+      register: { title: '免費建立帳號', sub: '14 天全功能試用，不需要信用卡。' },
+      forgot: { title: '忘記密碼', sub: '輸入註冊 Email，我們會透過 Resend 寄出 6 位數驗證碼。' },
+      reset: { title: '輸入驗證碼並重設密碼', sub: '填寫信件中的 6 位數驗證碼與新密碼。' },
+    };
+
+    var LAST_EMAIL_KEY = 'cadence.lastEmail';
+
+    function getLastEmail() {
+      try { return localStorage.getItem(LAST_EMAIL_KEY) || ''; } catch (e) { return ''; }
+    }
+    function saveLastEmail(email) {
+      try { if (email) localStorage.setItem(LAST_EMAIL_KEY, email); } catch (e) {}
+    }
+
+    function showNotice(type, text) {
+      if (!text) {
+        noticeEl.setAttribute('hidden', '');
+        noticeEl.textContent = '';
+        noticeEl.className = 'auth-notice';
+        return;
+      }
+      var prefix = type === 'error' ? '錯誤：' : '成功：';
+      noticeEl.className = 'auth-notice ' + (type === 'error' ? 'auth-notice--error' : 'auth-notice--success');
+      noticeEl.textContent = prefix + text;
+      noticeEl.removeAttribute('hidden');
+    }
+
+    function setView(mode, opts) {
+      opts = opts || {};
+      var meta = viewMeta[mode] || viewMeta.login;
+      titleEl.textContent = meta.title;
+      subEl.textContent = meta.sub;
+      if (!opts.keepNotice) showNotice('', '');
+
+      Object.keys(forms).forEach(function (key) {
+        if (key === mode) {
+          forms[key].removeAttribute('hidden');
+        } else {
+          forms[key].setAttribute('hidden', '');
+        }
+      });
+
+      var emailToFill = opts.email || getLastEmail();
+      if (emailToFill) {
+        var emailInput = forms[mode].querySelector('input[type="email"]');
+        if (emailInput && !emailInput.value) emailInput.value = emailToFill;
+      }
+
+      if (dialog.open) {
+        var firstInput = forms[mode].querySelector('input:not([hidden])');
+        if (opts.focusCode && mode === 'reset') {
+          document.getElementById('resetCode').focus();
+        } else if (firstInput) {
+          firstInput.focus();
+        } else {
+          titleEl.focus();
+        }
+      }
+    }
+
+    function openDialog(mode, opts) {
+      setView(mode || 'login', opts);
+      if (!dialog.open) {
+        dialog.showModal();
+        var firstInput = forms[mode || 'login'].querySelector('input');
+        if (firstInput) firstInput.focus();
+      }
+    }
+
+    // Light-dismiss fallback for browsers without closedby support (Safari)
+    if (!('closedBy' in HTMLDialogElement.prototype)) {
+      var outside = function (e) {
+        var r = dialog.getBoundingClientRect();
+        return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+      };
+      var pressedOutside = false;
+      dialog.addEventListener('pointerdown', function (e) { pressedOutside = outside(e); });
+      dialog.addEventListener('pointerup', function (e) {
+        if (pressedOutside && outside(e)) dialog.close();
+      });
+    }
+
+    dialog.addEventListener('close', function () {
+      dialog.returnValue = '';
+    });
+
+    closeBtn.addEventListener('click', function () {
+      dialog.close();
+    });
+
+    document.querySelectorAll('[data-auth-open]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        openDialog(btn.getAttribute('data-auth-open'));
+      });
+    });
+
+    document.querySelectorAll('[data-auth-switch]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var activeForm = dialog.querySelector('form:not([hidden])');
+        var currentEmail = activeForm ? (activeForm.querySelector('input[type="email"]')?.value || '').trim() : '';
+        if (currentEmail) saveLastEmail(currentEmail);
+        setView(btn.getAttribute('data-auth-switch'), { email: currentEmail });
+      });
+    });
+
+    // 顯示／隱藏密碼切換
+    document.querySelectorAll('[data-pw-toggle]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var input = document.getElementById(btn.getAttribute('data-pw-toggle'));
+        if (!input) return;
+        var showing = input.type === 'text';
+        input.type = showing ? 'password' : 'text';
+        btn.setAttribute('aria-pressed', showing ? 'false' : 'true');
+        btn.setAttribute('aria-label', showing ? '顯示密碼' : '隱藏密碼');
+        btn.textContent = showing ? '顯示' : '隱藏';
+      });
+    });
+
+    function renderUser(user) {
+      var guestDesktop = document.getElementById('authGuestActions');
+      var userDesktop = document.getElementById('authUserActions');
+      var guestMobile = document.getElementById('mobileGuestActions');
+      var userMobile = document.getElementById('mobileUserActions');
+      var avatarEl = document.getElementById('navUserAvatar');
+      var nameEl = document.getElementById('navUserName');
+      var mobileNameEl = document.getElementById('mobileUserName');
+
+      if (user) {
+        var displayName = user.name || user.email;
+        avatarEl.textContent = displayName.trim().charAt(0).toUpperCase();
+        nameEl.textContent = displayName;
+        nameEl.title = user.email;
+        mobileNameEl.textContent = displayName + '（' + user.email + '）';
+        guestDesktop.setAttribute('hidden', '');
+        userDesktop.removeAttribute('hidden');
+        guestMobile.setAttribute('hidden', '');
+        userMobile.removeAttribute('hidden');
+      } else {
+        guestDesktop.removeAttribute('hidden');
+        userDesktop.setAttribute('hidden', '');
+        guestMobile.removeAttribute('hidden');
+        userMobile.setAttribute('hidden', '');
+      }
+    }
+
+    async function apiPost(url, payload) {
+      var res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      var data = {};
+      try { data = await res.json(); } catch (e) {}
+      if (!res.ok) {
+        throw new Error(data.error || '操作失敗，請稍後再試。');
+      }
+      return data;
+    }
+
+    async function submitWithLock(form, handler) {
+      var submitBtn = form.querySelector('button[type="submit"]');
+      var originalText = submitBtn.textContent;
+      submitBtn.disabled = true;
+      submitBtn.textContent = '處理中…';
+      showNotice('', '');
+      try {
+        await handler();
+      } catch (err) {
+        showNotice('error', err.message || '連線失敗，請確認本機後端伺服器已啟動。');
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = originalText;
+      }
+    }
+
+    // 登入
+    forms.login.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var email = document.getElementById('loginEmail').value.trim();
+      var password = document.getElementById('loginPassword').value;
+      saveLastEmail(email);
+      submitWithLock(forms.login, async function () {
+        var data = await apiPost('/api/auth/login', { email: email, password: password });
+        renderUser(data.user);
+        forms.login.reset();
+        dialog.close();
+      });
+    });
+
+    // 註冊
+    forms.register.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var name = document.getElementById('regName').value.trim();
+      var email = document.getElementById('regEmail').value.trim();
+      var password = document.getElementById('regPassword').value;
+      saveLastEmail(email);
+      submitWithLock(forms.register, async function () {
+        var data = await apiPost('/api/auth/register', { name: name, email: email, password: password });
+        renderUser(data.user);
+        forms.register.reset();
+        dialog.close();
+      });
+    });
+
+    // 忘記密碼 Step 1：寄出 6 位數驗證碼
+    forms.forgot.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var email = document.getElementById('forgotEmail').value.trim();
+      saveLastEmail(email);
+      submitWithLock(forms.forgot, async function () {
+        var data = await apiPost('/api/auth/forgot-password', { email: email });
+        document.getElementById('resetEmail').value = email;
+        setView('reset', { email: email, keepNotice: true, focusCode: true });
+        showNotice('success', data.message);
+      });
+    });
+
+    // 忘記密碼 Step 2：驗證 6 位數驗證碼並重設密碼
+    forms.reset.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var email = document.getElementById('resetEmail').value.trim();
+      var code = document.getElementById('resetCode').value.trim();
+      var newPassword = document.getElementById('resetPassword').value;
+      saveLastEmail(email);
+      submitWithLock(forms.reset, async function () {
+        var data = await apiPost('/api/auth/reset-password', {
+          email: email,
+          code: code,
+          newPassword: newPassword,
+        });
+        forms.reset.reset();
+        document.getElementById('loginEmail').value = email;
+        document.getElementById('loginPassword').value = '';
+        setView('login', { email: email, keepNotice: true });
+        showNotice('success', data.message);
+      });
+    });
+
+    // 登出
+    document.querySelectorAll('[data-auth-logout]').forEach(function (btn) {
+      btn.addEventListener('click', async function () {
+        try {
+          await apiPost('/api/auth/logout', {});
+        } catch (e) {}
+        renderUser(null);
+      });
+    });
+
+    // 載入時檢查目前登入狀態
+    fetch('/api/auth/me')
+      .then(function (r) { return r.ok ? r.json() : { user: null }; })
+      .then(function (data) { renderUser(data.user || null); })
+      .catch(function () {});
+  })();
+</script>
+</body>
+</html>
