@@ -1252,12 +1252,26 @@
     };
 
     var LAST_EMAIL_KEY = 'cadence.lastEmail';
+    var AUTH_TOKEN_KEY = 'cadence.authToken';
+    var CLOUDFLARE_API_BASE = 'https://cadence-auth.neil518-tang.workers.dev';
+    var API_BASE = (location.hostname === '127.0.0.1' || location.hostname === 'localhost')
+      ? ''
+      : CLOUDFLARE_API_BASE;
 
     function getLastEmail() {
       try { return localStorage.getItem(LAST_EMAIL_KEY) || ''; } catch (e) { return ''; }
     }
     function saveLastEmail(email) {
       try { if (email) localStorage.setItem(LAST_EMAIL_KEY, email); } catch (e) {}
+    }
+    function getAuthToken() {
+      try { return localStorage.getItem(AUTH_TOKEN_KEY) || ''; } catch (e) { return ''; }
+    }
+    function saveAuthToken(token) {
+      try {
+        if (token) localStorage.setItem(AUTH_TOKEN_KEY, token);
+        else localStorage.removeItem(AUTH_TOKEN_KEY);
+      } catch (e) {}
     }
 
     function showNotice(type, text) {
@@ -1391,10 +1405,17 @@
       }
     }
 
+    function authHeaders(extra) {
+      var headers = Object.assign({}, extra || {});
+      var token = getAuthToken();
+      if (token) headers['Authorization'] = 'Bearer ' + token;
+      return headers;
+    }
+
     async function apiPost(url, payload) {
-      var res = await fetch(url, {
+      var res = await fetch(API_BASE + url, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify(payload),
       });
       var data = {};
@@ -1414,7 +1435,7 @@
       try {
         await handler();
       } catch (err) {
-        showNotice('error', err.message || '連線失敗，請確認本機後端伺服器已啟動。');
+        showNotice('error', err.message || '連線失敗，請稍後再試。');
       } finally {
         submitBtn.disabled = false;
         submitBtn.textContent = originalText;
@@ -1429,6 +1450,7 @@
       saveLastEmail(email);
       submitWithLock(forms.login, async function () {
         var data = await apiPost('/api/auth/login', { email: email, password: password });
+        if (data.token) saveAuthToken(data.token);
         renderUser(data.user);
         forms.login.reset();
         dialog.close();
@@ -1444,6 +1466,7 @@
       saveLastEmail(email);
       submitWithLock(forms.register, async function () {
         var data = await apiPost('/api/auth/register', { name: name, email: email, password: password });
+        if (data.token) saveAuthToken(data.token);
         renderUser(data.user);
         forms.register.reset();
         dialog.close();
@@ -1490,14 +1513,18 @@
         try {
           await apiPost('/api/auth/logout', {});
         } catch (e) {}
+        saveAuthToken('');
         renderUser(null);
       });
     });
 
     // 載入時檢查目前登入狀態
-    fetch('/api/auth/me')
+    fetch(API_BASE + '/api/auth/me', { headers: authHeaders() })
       .then(function (r) { return r.ok ? r.json() : { user: null }; })
-      .then(function (data) { renderUser(data.user || null); })
+      .then(function (data) {
+        if (!data.user) saveAuthToken('');
+        renderUser(data.user || null);
+      })
       .catch(function () {});
   })();
 </script>

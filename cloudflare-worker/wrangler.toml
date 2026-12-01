@@ -1,0 +1,11 @@
+name = "cadence-auth"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+
+[vars]
+ALLOW_ORIGIN = "https://amos888tang.github.io,http://127.0.0.1:4173,http://localhost:4173"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "cadence-auth"
+database_id = "b19b1ddc-d458-44d2-a600-d5553f0f3225"

@@ -6,6 +6,7 @@
 # 套件與暫存檔
 node_modules/
 npm-debug.log*
+.wrangler/
 
 # 本機使用者與重設密碼資料
 data/
