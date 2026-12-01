@@ -11,6 +11,8 @@
  *   POST /api/auth/reset-password         { email, code, newPassword } (alias: /api/password/reset/confirm)
  */
 
+import { handleWorkspaceRoute } from './workspace-routes.js';
+
 const SESSION_DAYS = 7;
 const RESET_CODE_MINUTES = 15;
 const RESET_MAX_ATTEMPTS = 5;
@@ -63,6 +65,14 @@ export default {
       ) {
         return await handleResetPassword(request, env, cors);
       }
+      const wsResponse = await handleWorkspaceRoute(request, env, cors, {
+        json,
+        readJson,
+        getAuthenticatedUser,
+      });
+      if (wsResponse) {
+        return wsResponse;
+      }
       return json({ error: '找不到這個路徑。' }, 404, cors);
     } catch (err) {
       const status = (err && err.status) || 500;
@@ -94,7 +104,7 @@ function corsHeaders(request, env) {
 
   return {
     'Access-Control-Allow-Origin': okOrigin,
-    'Access-Control-Allow-Methods': 'GET,POST,OPTIONS',
+    'Access-Control-Allow-Methods': 'GET,POST,PUT,PATCH,DELETE,OPTIONS',
     'Access-Control-Allow-Headers': 'Authorization,Content-Type',
     'Access-Control-Max-Age': '86400',
     Vary: 'Origin',

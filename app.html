@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cadence 工作台 — 看板與時間軸同步</title>
+<meta name="description" content="Cadence 非同步優先的團隊協作工作台：看板與時間軸雙向同步、專案權限控管與變更稽核紀錄。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="app/app.css">
+</head>
+<body>
+<a class="skip-link" href="#workspaceMain">跳到工作台內容</a>
+
+<!-- 未登入守門畫面 -->
+<div id="authGate" class="auth-gate" hidden>
+  <div class="auth-gate__card">
+    <a class="brand" href="index.html">
+      <span class="brand__mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>
+      </span>
+      Cadence
+    </a>
+    <h1>請先登入以開啟工作台</h1>
+    <p>登入後即可使用看板與時間軸雙向同步、專案權限控管與 14 天全功能試用工作區。</p>
+    <div class="auth-gate__actions">
+      <a class="btn btn--primary" href="index.html?open=login&next=app">前往登入</a>
+      <a class="btn btn--ghost" href="index.html?open=register&next=app">免費建立帳號</a>
+    </div>
+  </div>
+</div>
+
+<!-- 主工作台殼層 -->
+<div id="appShell" class="shell" hidden>
+  <aside id="sidebar" class="sidebar" aria-label="工作區與專案導覽">
+    <div class="sidebar__top">
+      <a class="brand" href="index.html" title="返回 Cadence 首頁">
+        <span class="brand__mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>
+        </span>
+        Cadence
+      </a>
+      <button id="sidebarClose" class="icon-btn sidebar__close" type="button" aria-label="關閉側邊欄">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+
+    <div class="sidebar__section">
+      <div class="sidebar__label-row">
+        <label class="sidebar__label" for="workspaceSelect">工作區</label>
+        <button id="btnNewWorkspace" class="text-btn" type="button">+ 新增</button>
+      </div>
+      <select id="workspaceSelect" class="select"></select>
+    </div>
+
+    <div id="trialCard" class="trial-card" aria-live="polite"></div>
+
+    <div class="sidebar__section sidebar__projects">
+      <div class="sidebar__label-row">
+        <span class="sidebar__label">專案清單</span>
+        <button id="btnNewProject" class="text-btn" type="button">+ 新增專案</button>
+      </div>
+      <ul id="projectList" class="project-list"></ul>
+    </div>
+
+    <div class="sidebar__footer">
+      <div class="user-chip">
+        <span id="userAvatar" class="avatar-badge" aria-hidden="true">U</span>
+        <div class="user-chip__meta">
+          <strong id="userName"></strong>
+          <span id="userEmail"></span>
+        </div>
+      </div>
+      <button id="btnLogout" class="btn btn--ghost btn--sm btn--block" type="button">登出</button>
+    </div>
+  </aside>
+
+  <div class="workspace-col">
+    <header class="topbar">
+      <div class="topbar__left">
+        <button id="sidebarToggle" class="icon-btn topbar__menu" type="button" aria-label="開啟側邊欄">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        </button>
+        <div class="project-heading">
+          <div class="project-heading__row">
+            <h1 id="projectTitle">載入中…</h1>
+            <span id="projectVisibilityBadge" class="badge"></span>
+            <span id="projectRoleBadge" class="badge badge--soft"></span>
+          </div>
+          <p id="projectDesc" class="project-heading__desc"></p>
+        </div>
+      </div>
+
+      <div class="topbar__right">
+        <div class="view-tabs" role="tablist" aria-label="工作台檢視切換">
+          <button type="button" role="tab" id="tabKanban" data-view="kanban" aria-selected="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+            看板
+          </button>
+          <button type="button" role="tab" id="tabTimeline" data-view="timeline" aria-selected="false">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h10M7 12h14M5 18h9"/></svg>
+            時間軸
+          </button>
+          <button type="button" role="tab" id="tabAccess" data-view="access" aria-selected="false">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            權限與紀錄
+          </button>
+        </div>
+
+        <button id="btnNewTask" class="btn btn--primary" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          新增任務
+        </button>
+      </div>
+    </header>
+
+    <div class="subbar">
+      <div class="subbar__filters">
+        <label class="sr-only" for="taskSearch">搜尋任務</label>
+        <input id="taskSearch" class="search-input" type="search" placeholder="搜尋任務標題、標籤或卡關備註…">
+        <label class="checkbox-pill">
+          <input id="filterBlocked" type="checkbox">
+          <span>僅顯示卡關項目</span>
+        </label>
+      </div>
+      <div class="subbar__meta">
+        <span id="syncStatus" class="sync-pill">看板與時間軸已即時同步</span>
+        <button id="btnRefresh" class="btn btn--ghost btn--sm" type="button">重新整理</button>
+      </div>
+    </div>
+
+    <main id="workspaceMain" class="workspace-main">
+      <div id="viewKanban" class="view-panel"></div>
+      <div id="viewTimeline" class="view-panel" hidden></div>
+      <div id="viewAccess" class="view-panel" hidden></div>
+    </main>
+  </div>
+</div>
+
+<!-- Toast 通知 -->
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+<!-- 任務新增／編輯彈窗 -->
+<dialog id="taskDialog" class="modal" closedby="any" aria-labelledby="taskDialogTitle">
+  <div class="modal__inner">
+    <div class="modal__head">
+      <div>
+        <h2 id="taskDialogTitle">新增任務</h2>
+        <p id="taskDialogSub" class="modal__sub">修改狀態或排程時，看板與時間軸會同步更新。</p>
+      </div>
+      <button class="icon-btn" type="button" data-close-dialog="taskDialog" aria-label="關閉">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+
+    <form id="taskForm" class="form-grid">
+      <input type="hidden" id="taskId">
+      <div class="field">
+        <label for="taskTitle">任務標題 *</label>
+        <input id="taskTitle" type="text" maxlength="140" required placeholder="例如：完成權限稽核 API 測試">
+      </div>
+
+      <div class="field">
+        <label for="taskDesc">說明</label>
+        <textarea id="taskDesc" rows="3" maxlength="2000" placeholder="補充背景、驗收條件或相關連結"></textarea>
+      </div>
+
+      <div class="field-row">
+        <div class="field">
+          <label for="taskStatus">狀態欄</label>
+          <select id="taskStatus">
+            <option value="todo">待辦</option>
+            <option value="in_progress">進行中</option>
+            <option value="done">完成</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="taskPriority">優先級</label>
+          <select id="taskPriority">
+            <option value="low">低</option>
+            <option value="normal" selected>一般</option>
+            <option value="high">高</option>
+            <option value="urgent">緊急</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="field-row">
+        <div class="field">
+          <label for="taskStart">開始日期（時間軸）</label>
+          <input id="taskStart" type="date">
+        </div>
+        <div class="field">
+          <label for="taskDue">截止日期（時間軸）</label>
+          <input id="taskDue" type="date">
+        </div>
+      </div>
+
+      <div class="field-row">
+        <div class="field">
+          <label for="taskAssignee">負責人</label>
+          <select id="taskAssignee"></select>
+        </div>
+        <div class="field">
+          <label for="taskLabels">標籤（以逗號分隔）</label>
+          <input id="taskLabels" type="text" placeholder="前端, 設計系統">
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="taskBlocker">卡關備註（選填）</label>
+        <input id="taskBlocker" type="text" maxlength="240" placeholder="例如：等待 API 規格確認">
+      </div>
+
+      <label class="checkbox-row">
+        <input id="taskAccepted" type="checkbox">
+        <span>標記為「已驗收」</span>
+      </label>
+
+      <div id="taskDepsSection" class="deps-box" hidden>
+        <div class="deps-box__head">
+          <strong>前置相依任務</strong>
+          <span class="field__hint">前置任務延期時，此任務排程會自動順延</span>
+        </div>
+        <ul id="taskDepsList" class="deps-list"></ul>
+        <div class="deps-add-row">
+          <select id="depPredecessorSelect"></select>
+          <button id="btnAddDep" class="btn btn--ghost btn--sm" type="button">加入前置</button>
+        </div>
+      </div>
+
+      <div class="modal__actions">
+        <button id="btnDeleteTask" class="btn btn--danger" type="button" hidden>刪除任務</button>
+        <div class="modal__actions-right">
+          <button class="btn btn--ghost" type="button" data-close-dialog="taskDialog">取消</button>
+          <button class="btn btn--primary" type="submit">儲存任務</button>
+        </div>
+      </div>
+    </form>
+  </div>
+</dialog>
+
+<!-- 新增專案彈窗 -->
+<dialog id="projectDialog" class="modal" closedby="any" aria-labelledby="projectDialogTitle">
+  <div class="modal__inner">
+    <div class="modal__head">
+      <div>
+        <h2 id="projectDialogTitle">建立新專案</h2>
+        <p class="modal__sub">可選擇全工作區可見，或設為私密專案僅限受邀成員查看。</p>
+      </div>
+      <button class="icon-btn" type="button" data-close-dialog="projectDialog" aria-label="關閉">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+
+    <form id="projectForm" class="form-grid">
+      <div class="field">
+        <label for="projName">專案名稱 *</label>
+        <input id="projName" type="text" maxlength="80" required placeholder="例如：Q4 結帳流程改版">
+      </div>
+      <div class="field">
+        <label for="projDesc">專案描述</label>
+        <textarea id="projDesc" rows="2" maxlength="300" placeholder="簡短說明專案目標與範圍"></textarea>
+      </div>
+      <div class="field">
+        <label for="projVisibility">權限可見性</label>
+        <select id="projVisibility">
+          <option value="workspace">工作區成員皆可見</option>
+          <option value="private">私密專案（僅限明確加入的專案成員）</option>
+        </select>
+      </div>
+      <div class="modal__actions">
+        <span></span>
+        <div class="modal__actions-right">
+          <button class="btn btn--ghost" type="button" data-close-dialog="projectDialog">取消</button>
+          <button class="btn btn--primary" type="submit">建立專案</button>
+        </div>
+      </div>
+    </form>
+  </div>
+</dialog>
+
+<!-- 新增工作區彈窗 -->
+<dialog id="workspaceDialog" class="modal" closedby="any" aria-labelledby="workspaceDialogTitle">
+  <div class="modal__inner">
+    <div class="modal__head">
+      <div>
+        <h2 id="workspaceDialogTitle">建立新工作區</h2>
+        <p class="modal__sub">新工作區自動享有 14 天 Team 全功能試用，免信用卡。</p>
+      </div>
+      <button class="icon-btn" type="button" data-close-dialog="workspaceDialog" aria-label="關閉">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+
+    <form id="workspaceForm" class="form-grid">
+      <div class="field">
+        <label for="wsName">工作區名稱 *</label>
+        <input id="wsName" type="text" maxlength="60" required placeholder="例如：北極光設計產品團隊">
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label for="wsRegion">資料落地區域</label>
+          <select id="wsRegion">
+            <option value="sg" selected>新加坡（SG，預設）</option>
+            <option value="jp">日本（JP，Enterprise）</option>
+            <option value="eu">歐洲（EU，Enterprise）</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="wsTimezone">團隊時區</label>
+          <select id="wsTimezone">
+            <option value="Asia/Taipei" selected>Asia/Taipei (UTC+8)</option>
+            <option value="Asia/Tokyo">Asia/Tokyo (UTC+9)</option>
+            <option value="Asia/Singapore">Asia/Singapore (UTC+8)</option>
+            <option value="UTC">UTC</option>
+          </select>
+        </div>
+      </div>
+      <div class="modal__actions">
+        <span></span>
+        <div class="modal__actions-right">
+          <button class="btn btn--ghost" type="button" data-close-dialog="workspaceDialog">取消</button>
+          <button class="btn btn--primary" type="submit">建立工作區</button>
+        </div>
+      </div>
+    </form>
+  </div>
+</dialog>
+
+<script type="module" src="app/main.js"></script>
+</body>
+</html>

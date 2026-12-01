@@ -1,0 +1,95 @@
+const AUTH_TOKEN_KEY = 'cadence.authToken';
+const CLOUDFLARE_API_BASE = 'https://cadence-auth.neil518-tang.workers.dev';
+
+export const API_BASE =
+  location.hostname === '127.0.0.1' || location.hostname === 'localhost'
+    ? ''
+    : CLOUDFLARE_API_BASE;
+
+export function getAuthToken() {
+  try {
+    return localStorage.getItem(AUTH_TOKEN_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+export function clearAuthToken() {
+  try {
+    localStorage.removeItem(AUTH_TOKEN_KEY);
+  } catch {}
+}
+
+export async function apiRequest(path, options = {}) {
+  const headers = Object.assign({}, options.headers || {});
+  const token = getAuthToken();
+  if (token) headers['Authorization'] = `Bearer ${token}`;
+  if (options.body !== undefined && !headers['Content-Type']) {
+    headers['Content-Type'] = 'application/json';
+  }
+
+  const res = await fetch(API_BASE + path, {
+    method: options.method || 'GET',
+    headers,
+    body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+  });
+
+  let data = {};
+  try {
+    data = await res.json();
+  } catch {}
+
+  if (!res.ok) {
+    const err = new Error(data.error || `操作失敗（HTTP ${res.status}）`);
+    err.status = res.status;
+    throw err;
+  }
+  return data;
+}
+
+export const api = {
+  me: () => apiRequest('/api/auth/me'),
+  logout: () => apiRequest('/api/auth/logout', { method: 'POST', body: {} }),
+
+  listWorkspaces: () => apiRequest('/api/workspaces'),
+  createWorkspace: (payload) => apiRequest('/api/workspaces', { method: 'POST', body: payload }),
+  addWorkspaceMember: (wid, payload) =>
+    apiRequest(`/api/workspaces/${encodeURIComponent(wid)}/members`, { method: 'POST', body: payload }),
+  removeWorkspaceMember: (wid, uid) =>
+    apiRequest(`/api/workspaces/${encodeURIComponent(wid)}/members/${encodeURIComponent(uid)}`, {
+      method: 'DELETE',
+    }),
+
+  listProjects: (wid) => apiRequest(`/api/workspaces/${encodeURIComponent(wid)}/projects`),
+  createProject: (wid, payload) =>
+    apiRequest(`/api/workspaces/${encodeURIComponent(wid)}/projects`, { method: 'POST', body: payload }),
+  updateProject: (pid, payload) =>
+    apiRequest(`/api/projects/${encodeURIComponent(pid)}`, { method: 'PATCH', body: payload }),
+  deleteProject: (pid) =>
+    apiRequest(`/api/projects/${encodeURIComponent(pid)}`, { method: 'DELETE' }),
+  setProjectMember: (pid, payload) =>
+    apiRequest(`/api/projects/${encodeURIComponent(pid)}/members`, { method: 'PUT', body: payload }),
+
+  getBoard: (pid) => apiRequest(`/api/projects/${encodeURIComponent(pid)}/board`),
+  createTask: (pid, payload) =>
+    apiRequest(`/api/projects/${encodeURIComponent(pid)}/tasks`, { method: 'POST', body: payload }),
+  updateTask: (pid, tid, payload) =>
+    apiRequest(`/api/projects/${encodeURIComponent(pid)}/tasks/${encodeURIComponent(tid)}`, {
+      method: 'PATCH',
+      body: payload,
+    }),
+  deleteTask: (pid, tid) =>
+    apiRequest(`/api/projects/${encodeURIComponent(pid)}/tasks/${encodeURIComponent(tid)}`, {
+      method: 'DELETE',
+    }),
+
+  addDependency: (pid, payload) =>
+    apiRequest(`/api/projects/${encodeURIComponent(pid)}/dependencies`, {
+      method: 'POST',
+      body: payload,
+    }),
+  deleteDependency: (pid, depId) =>
+    apiRequest(`/api/projects/${encodeURIComponent(pid)}/dependencies/${encodeURIComponent(depId)}`, {
+      method: 'DELETE',
+    }),
+};

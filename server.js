@@ -4,6 +4,7 @@ const path = require('path');
 require('dotenv').config({ path: path.join(__dirname, '.env') });
 const express = require('express');
 const { Resend } = require('resend');
+const { registerWorkspaceRoutes } = require('./local-workspace-routes');
 
 const app = express();
 const PORT = Number(process.env.PORT) || 4173;
@@ -124,8 +125,10 @@ function createSession(userId) {
 }
 
 function getAuthenticatedUser(req) {
+  const authHeader = String(req.headers.authorization || '');
+  const bearerMatch = authHeader.match(/^Bearer\s+(.+)$/i);
   const cookies = parseCookies(req.headers.cookie);
-  const rawToken = cookies[SESSION_COOKIE];
+  const rawToken = (bearerMatch && bearerMatch[1].trim()) || cookies[SESSION_COOKIE];
   if (!rawToken) return null;
 
   const tokenHash = sha256(rawToken);
@@ -244,6 +247,12 @@ app.get(['/', '/index.html'], (req, res) => {
 app.get('/Cadence-landing.html', (req, res) => {
   res.sendFile(path.join(__dirname, 'Cadence-landing.html'));
 });
+
+app.get('/app.html', (req, res) => {
+  res.sendFile(path.join(__dirname, 'app.html'));
+});
+
+app.use('/app', express.static(path.join(__dirname, 'app')));
 
 app.get('/api/health', (req, res) => {
   res.json({
@@ -542,6 +551,14 @@ app.post('/api/password/reset/request', handlePasswordResetRequest);
 
 app.post('/api/auth/reset-password', handlePasswordResetConfirm);
 app.post('/api/password/reset/confirm', handlePasswordResetConfirm);
+
+registerWorkspaceRoutes(app, {
+  DATA_DIR,
+  USERS_FILE,
+  readJson,
+  writeJson,
+  getAuthenticatedUser,
+});
 
 app.listen(PORT, HOST, () => {
   console.log(`Cadence server running at http://${HOST}:${PORT}`);

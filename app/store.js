@@ -1,0 +1,82 @@
+/**
+ * Single Source of Truth Store shared by Kanban, Timeline, and Access/Audit views.
+ */
+
+const listeners = new Set();
+
+export const state = {
+  user: null,
+  workspaces: [],
+  activeWorkspaceId: null,
+  projects: [],
+  activeProjectId: null,
+  board: null, // { project, myRole, canEdit, canManage, members, tasks, dependencies, recentLogs }
+  activeView: 'kanban', // 'kanban' | 'timeline' | 'access'
+  searchQuery: '',
+  onlyBlocked: false,
+};
+
+export function subscribe(fn) {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+
+export function notify() {
+  for (const fn of listeners) fn(state);
+}
+
+export function getActiveWorkspace() {
+  return state.workspaces.find((w) => w.id === state.activeWorkspaceId) || null;
+}
+
+export function getFilteredTasks() {
+  const tasks = state.board?.tasks || [];
+  const q = state.searchQuery.trim().toLowerCase();
+  return tasks.filter((t) => {
+    if (state.onlyBlocked && !t.blockerNote) return false;
+    if (!q) return true;
+    const hay = [
+      t.title,
+      t.description,
+      t.assigneeName,
+      t.blockerNote,
+      ...(t.labels || []),
+    ]
+      .join(' ')
+      .toLowerCase();
+    return hay.includes(q);
+  });
+}
+
+export function upsertTasksInStore(tasksToUpsert) {
+  if (!state.board) return;
+  const byId = new Map(state.board.tasks.map((t) => [t.id, t]));
+  for (const t of tasksToUpsert) {
+    byId.set(t.id, t);
+  }
+  state.board.tasks = Array.from(byId.values()).sort(
+    (a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || (a.createdAt || 0) - (b.createdAt || 0)
+  );
+  notify();
+}
+
+export function removeTaskFromStore(taskId) {
+  if (!state.board) return;
+  state.board.tasks = state.board.tasks.filter((t) => t.id !== taskId);
+  state.board.dependencies = state.board.dependencies.filter(
+    (d) => d.predecessorId !== taskId && d.successorId !== taskId
+  );
+  notify();
+}
+
+export function addDependencyInStore(dep) {
+  if (!state.board) return;
+  state.board.dependencies = [...state.board.dependencies, dep];
+  notify();
+}
+
+export function removeDependencyFromStore(depId) {
+  if (!state.board) return;
+  state.board.dependencies = state.board.dependencies.filter((d) => d.id !== depId);
+  notify();
+}
