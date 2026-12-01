@@ -4,7 +4,7 @@ Cadence 團隊協作平台展示頁，支援 **Email 註冊、登入、忘記密
 
 ## 線上版架構（GitHub Pages + Cloudflare Worker & D1）
 
-- **前端網址（GitHub Pages）**：<https://amos888tang.github.io/Cadence/>
+- **前端網址（GitHub Pages）**：<https://amos888tang.github.io/cadence/>
 - **後端 API（Cloudflare Worker + D1）**：`https://cadence-auth.neil518-tang.workers.dev`
   - 程式碼位於 `cloudflare-worker/`（`worker.js`、`schema.sql`、`wrangler.toml`）
   - 打開線上版頁面時會自動連線至 Cloudflare Worker；本機開啟 `127.0.0.1:4173` 時則自動連線至本機 Express 伺服器。
