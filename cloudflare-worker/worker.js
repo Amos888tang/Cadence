@@ -12,6 +12,7 @@
  */
 
 import { handleWorkspaceRoute } from './workspace-routes.js';
+import { handlePhase2Route, runScheduledDigests } from './phase2-routes.js';
 
 const SESSION_DAYS = 7;
 const RESET_CODE_MINUTES = 15;
@@ -65,6 +66,16 @@ export default {
       ) {
         return await handleResetPassword(request, env, cors);
       }
+      const phase2Response = await handlePhase2Route(request, env, cors, {
+        json,
+        readJson,
+        getAuthenticatedUser,
+        sendMailMessage,
+        resolveMailProvider,
+      });
+      if (phase2Response) {
+        return phase2Response;
+      }
       const wsResponse = await handleWorkspaceRoute(request, env, cors, {
         json,
         readJson,
@@ -78,6 +89,10 @@ export default {
       const status = (err && err.status) || 500;
       return json({ error: (err && err.message) || '伺服器發生未預期的錯誤。' }, status, cors);
     }
+  },
+
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(runScheduledDigests(env, sendMailMessage, resolveMailProvider));
   },
 };
 
@@ -541,13 +556,18 @@ async function sendViaResend(env, user, content) {
   }
 }
 
-async function sendResetEmail(env, user, code) {
+async function sendMailMessage(env, recipientEmail, content) {
   const provider = ensureMailConfigured(env);
-  const content = buildResetEmailContent(user, code);
+  const recipient = { email: recipientEmail };
   if (provider === 'gas') {
-    return await sendViaGoogleAppsScript(env, user, content);
+    return await sendViaGoogleAppsScript(env, recipient, content);
   }
-  return await sendViaResend(env, user, content);
+  return await sendViaResend(env, recipient, content);
+}
+
+async function sendResetEmail(env, user, code) {
+  const content = buildResetEmailContent(user, code);
+  return await sendMailMessage(env, user.email, content);
 }
 
 async function handleForgotPassword(request, env, cors) {

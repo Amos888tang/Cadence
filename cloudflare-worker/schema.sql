@@ -118,5 +118,71 @@ CREATE TABLE IF NOT EXISTS audit_logs (
   summary TEXT NOT NULL,
   created_at INTEGER NOT NULL
 );
+
+-- ===== Phase 2: Decision Ledger & Async Progress Digests =====
+
+CREATE TABLE IF NOT EXISTS decisions (
+  id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL,
+  project_id TEXT NOT NULL,
+  task_id TEXT,
+  title TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'proposed',
+  conclusion TEXT NOT NULL DEFAULT '',
+  rationale TEXT NOT NULL DEFAULT '',
+  decided_by_id TEXT,
+  decided_by_name TEXT NOT NULL DEFAULT '',
+  decided_at INTEGER,
+  version INTEGER NOT NULL DEFAULT 1,
+  created_by TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_decisions_project ON decisions(project_id);
+CREATE INDEX IF NOT EXISTS idx_decisions_task ON decisions(task_id);
+
+CREATE TABLE IF NOT EXISTS decision_revisions (
+  id TEXT PRIMARY KEY,
+  decision_id TEXT NOT NULL,
+  version INTEGER NOT NULL,
+  status TEXT NOT NULL,
+  conclusion TEXT NOT NULL DEFAULT '',
+  rationale TEXT NOT NULL DEFAULT '',
+  changed_by_id TEXT NOT NULL,
+  changed_by_name TEXT NOT NULL,
+  change_note TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_decision_revisions_dec ON decision_revisions(decision_id);
+
+CREATE TABLE IF NOT EXISTS digest_configs (
+  workspace_id TEXT PRIMARY KEY,
+  enabled INTEGER NOT NULL DEFAULT 1,
+  cadence TEXT NOT NULL DEFAULT 'daily',
+  weekday INTEGER NOT NULL DEFAULT 1,
+  send_hour INTEGER NOT NULL DEFAULT 9,
+  timezone TEXT NOT NULL DEFAULT 'Asia/Taipei',
+  recipient_mode TEXT NOT NULL DEFAULT 'all',
+  custom_recipients_json TEXT NOT NULL DEFAULT '[]',
+  last_sent_date TEXT,
+  updated_by TEXT,
+  updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS digest_runs (
+  id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL,
+  trigger_type TEXT NOT NULL DEFAULT 'manual',
+  cadence TEXT NOT NULL DEFAULT 'daily',
+  recipient_count INTEGER NOT NULL DEFAULT 0,
+  recipients_json TEXT NOT NULL DEFAULT '[]',
+  subject TEXT NOT NULL DEFAULT '',
+  summary_json TEXT NOT NULL DEFAULT '{}',
+  status TEXT NOT NULL DEFAULT 'sent',
+  error_message TEXT NOT NULL DEFAULT '',
+  created_by TEXT,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_digest_runs_ws ON digest_runs(workspace_id);
 CREATE INDEX IF NOT EXISTS idx_audit_workspace ON audit_logs(workspace_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_audit_project ON audit_logs(project_id, created_at DESC);

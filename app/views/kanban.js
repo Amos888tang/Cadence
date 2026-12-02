@@ -36,6 +36,7 @@ export function renderKanban(container, handlers) {
 
   const tasks = getFilteredTasks();
   const deps = board.dependencies || [];
+  const decisions = board.decisions || [];
   const canEdit = Boolean(board.canEdit);
 
   const predCount = new Map();
@@ -43,6 +44,13 @@ export function renderKanban(container, handlers) {
   for (const d of deps) {
     predCount.set(d.successorId, (predCount.get(d.successorId) || 0) + 1);
     succCount.set(d.predecessorId, (succCount.get(d.predecessorId) || 0) + 1);
+  }
+
+  const decsByTask = new Map();
+  for (const dec of decisions) {
+    if (!dec.taskId) continue;
+    if (!decsByTask.has(dec.taskId)) decsByTask.set(dec.taskId, []);
+    decsByTask.get(dec.taskId).push(dec);
   }
 
   const grid = document.createElement('div');
@@ -105,6 +113,13 @@ export function renderKanban(container, handlers) {
           ? `<span class="pill-dep" title="前置 ${pCnt} 項 / 後續 ${sCnt} 項">相依 ${pCnt}→${sCnt}</span>`
           : '';
 
+      const linkedDecs = decsByTask.get(task.id) || [];
+      const pendingDecCount = linkedDecs.filter((d) => d.status === 'proposed').length;
+      const decHtml =
+        linkedDecs.length > 0
+          ? `<span class="pill-dec${pendingDecCount > 0 ? ' pill-dec--pending' : ''}" title="此任務掛載 ${linkedDecs.length} 筆決策紀錄">${pendingDecCount > 0 ? `待拍板 ${pendingDecCount}` : `決策 ${linkedDecs.length}`}</span>`
+          : '';
+
       const dateText =
         task.startDate || task.dueDate
           ? `${shortDate(task.startDate)}–${shortDate(task.dueDate)}`
@@ -125,6 +140,7 @@ export function renderKanban(container, handlers) {
             ${esc(task.assigneeName || '未指派')}
           </span>
           <div style="display:flex;flex-wrap:wrap;gap:4px;align-items:center">
+            ${decHtml}
             ${depHtml}
             ${dateText ? `<span class="pill-date">${esc(dateText)}</span>` : ''}
             ${task.accepted ? '<span class="pill-ok">已驗收</span>' : ''}

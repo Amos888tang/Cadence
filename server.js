@@ -552,12 +552,63 @@ app.post('/api/password/reset/request', handlePasswordResetRequest);
 app.post('/api/auth/reset-password', handlePasswordResetConfirm);
 app.post('/api/password/reset/confirm', handlePasswordResetConfirm);
 
+async function sendMailMessage(toAddress, content) {
+  const provider = resolveMailProvider();
+  if (provider === 'none') {
+    throw new Error('尚未在 .env 設定寄信服務（GAS_MAIL_URL / GAS_MAIL_SECRET 或 RESEND_API_KEY）。');
+  }
+  if (provider === 'gas') {
+    const gas = getGasMailConfig();
+    if (!gas || !gas.secret || gas.secret === 'your_shared_secret_here') {
+      throw new Error('尚未在 .env 設定有效的 GAS_MAIL_SECRET。');
+    }
+    const response = await fetch(gas.url, {
+      method: 'POST',
+      redirect: 'follow',
+      headers: { 'Content-Type': 'application/json; charset=utf-8' },
+      body: JSON.stringify({
+        secret: gas.secret,
+        to: toAddress,
+        subject: content.subject,
+        text: content.text,
+        html: content.html,
+        senderName: gas.senderName,
+      }),
+    });
+    const rawText = await response.text().catch(() => '');
+    let data = null;
+    try { data = JSON.parse(rawText); } catch {}
+    if (!response.ok || !data || typeof data.ok !== 'boolean') {
+      throw new Error('Google Apps Script 寄信服務回應異常。');
+    }
+    if (!data.ok) {
+      throw new Error(data.error || 'Gmail 寄信失敗。');
+    }
+    return;
+  }
+  const resend = getResendClient();
+  if (!resend) throw new Error('尚未設定有效的 RESEND_API_KEY。');
+  const fromAddress = (process.env.RESEND_FROM || 'Cadence <onboarding@resend.dev>').trim();
+  const { error } = await resend.emails.send({
+    from: fromAddress,
+    to: [toAddress],
+    subject: content.subject,
+    text: content.text,
+    html: content.html,
+  });
+  if (error) {
+    throw new Error(error.message || 'Resend 寄信失敗。');
+  }
+}
+
 registerWorkspaceRoutes(app, {
   DATA_DIR,
   USERS_FILE,
   readJson,
   writeJson,
   getAuthenticatedUser,
+  sendMailMessage,
+  resolveMailProvider,
 });
 
 app.listen(PORT, HOST, () => {

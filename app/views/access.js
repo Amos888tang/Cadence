@@ -103,7 +103,7 @@ export function renderAccessView(container, handlers) {
       sel.style.border = '1px solid #5EEAD4';
       sel.style.padding = '0 8px';
       sel.innerHTML = `
-        <option value="">（${esc(currentRole)}）</option>
+        ${!m.projectRole ? `<option value="" selected>（${esc(currentRole)}）</option>` : ''}
         <option value="owner" ${m.projectRole === 'owner' ? 'selected' : ''}>專案擁有者</option>
         <option value="editor" ${m.projectRole === 'editor' ? 'selected' : ''}>編輯者</option>
         <option value="commenter" ${m.projectRole === 'commenter' ? 'selected' : ''}>留言者</option>

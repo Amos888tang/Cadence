@@ -10,8 +10,10 @@ export const state = {
   activeWorkspaceId: null,
   projects: [],
   activeProjectId: null,
-  board: null, // { project, myRole, canEdit, canManage, members, tasks, dependencies, recentLogs }
-  activeView: 'kanban', // 'kanban' | 'timeline' | 'access'
+  board: null, // { project, myRole, canEdit, canManage, members, tasks, dependencies, decisions, recentLogs }
+  activeView: 'kanban', // 'kanban' | 'timeline' | 'decisions' | 'digests' | 'access'
+  decisionFilter: 'all', // 'all' | 'proposed' | 'decided' | 'superseded'
+  digestState: null, // { config, entitlement, canManage, mailProvider, members, runs, preview }
   searchQuery: '',
   onlyBlocked: false,
 };
@@ -78,5 +80,24 @@ export function addDependencyInStore(dep) {
 export function removeDependencyFromStore(depId) {
   if (!state.board) return;
   state.board.dependencies = state.board.dependencies.filter((d) => d.id !== depId);
+  notify();
+}
+
+export function upsertDecisionInStore(decision) {
+  if (!state.board) return;
+  const list = state.board.decisions || [];
+  const idx = list.findIndex((d) => d.id === decision.id);
+  if (idx >= 0) {
+    list[idx] = decision;
+  } else {
+    list.unshift(decision);
+  }
+  state.board.decisions = [...list].sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+  notify();
+}
+
+export function removeDecisionFromStore(decisionId) {
+  if (!state.board) return;
+  state.board.decisions = (state.board.decisions || []).filter((d) => d.id !== decisionId);
   notify();
 }

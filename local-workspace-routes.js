@@ -119,19 +119,29 @@ function hasCycle(deps, newPred, newSucc) {
   return false;
 }
 
-function registerWorkspaceRoutes(app, { DATA_DIR, USERS_FILE, readJson, writeJson, getAuthenticatedUser }) {
+function registerWorkspaceRoutes(
+  app,
+  { DATA_DIR, USERS_FILE, readJson, writeJson, getAuthenticatedUser, sendMailMessage, resolveMailProvider }
+) {
   const STORE_FILE = path.join(DATA_DIR, 'workspace-state.json');
 
   function loadState() {
-    return readJson(STORE_FILE, {
+    const s = readJson(STORE_FILE, {
       workspaces: [],
       workspaceMembers: [],
       projects: [],
       projectMembers: [],
       tasks: [],
       dependencies: [],
+      decisions: [],
+      digestConfigs: [],
+      digestRuns: [],
       auditLogs: [],
     });
+    if (!Array.isArray(s.decisions)) s.decisions = [];
+    if (!Array.isArray(s.digestConfigs)) s.digestConfigs = [];
+    if (!Array.isArray(s.digestRuns)) s.digestRuns = [];
+    return s;
   }
 
   function saveState(state) {
@@ -796,6 +806,9 @@ function registerWorkspaceRoutes(app, { DATA_DIR, USERS_FILE, readJson, writeJso
       .filter((t) => t.projectId === req.params.pid)
       .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.createdAt - b.createdAt);
     const dependencies = state.dependencies.filter((d) => d.projectId === req.params.pid);
+    const decisions = state.decisions
+      .filter((d) => d.projectId === req.params.pid)
+      .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
     const recentLogs = state.auditLogs
       .filter((a) => a.project_id === req.params.pid)
       .slice(0, 30);
@@ -808,6 +821,7 @@ function registerWorkspaceRoutes(app, { DATA_DIR, USERS_FILE, readJson, writeJso
       members,
       tasks,
       dependencies,
+      decisions,
       recentLogs,
     });
   });
@@ -1039,6 +1053,351 @@ function registerWorkspaceRoutes(app, { DATA_DIR, USERS_FILE, readJson, writeJso
     );
     saveState(state);
     res.json({ message: '已移除相依關係。' });
+  });
+
+  /* ===== Phase 2: Local Decisions & Async Digests ===== */
+  const VALID_DEC_STATUS = new Set(['proposed', 'decided', 'superseded']);
+  const DEC_LABELS = { proposed: '待拍板', decided: '已拍板', superseded: '已更新取代' };
+
+  app.get('/api/projects/:pid/decisions', requireAuth, (req, res) => {
+    const state = loadState();
+    const access = resolveAccess(state, req.user.id, req.params.pid);
+    if (!access) return res.status(404).json({ error: '找不到此專案或無存取權限。' });
+    const ws = state.workspaces.find((w) => w.id === access.project.workspaceId);
+    const ent = ws ? getEntitlement(state, ws) : null;
+    const decisions = state.decisions
+      .filter((d) => d.projectId === req.params.pid)
+      .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+    res.json({
+      decisions,
+      canEdit: canEditProject(access.projectRole),
+      effectivePlan: ent?.effectivePlan || 'team',
+    });
+  });
+
+  app.post('/api/projects/:pid/decisions', requireAuth, (req, res) => {
+    const state = loadState();
+    const access = resolveAccess(state, req.user.id, req.params.pid);
+    if (!access) return res.status(404).json({ error: '找不到此專案或無存取權限。' });
+    if (!canEditProject(access.projectRole)) {
+      return res.status(403).json({ error: '你在此專案的角色無法建立決策紀錄。' });
+    }
+    const title = String(req.body?.title || '').trim();
+    if (!title || title.length > 160) {
+      return res.status(400).json({ error: '請輸入決策標題（1 至 160 字）。' });
+    }
+    const status = VALID_DEC_STATUS.has(req.body?.status) ? req.body.status : 'proposed';
+    const conclusion = String(req.body?.conclusion || '').trim().slice(0, 1200);
+    const rationale = String(req.body?.rationale || '').trim().slice(0, 2000);
+    const taskId = req.body?.taskId ? String(req.body.taskId).trim() : null;
+    const now = Date.now();
+    const actorName = req.user.name || req.user.email;
+    const dec = {
+      id: crypto.randomUUID(),
+      workspaceId: access.project.workspaceId,
+      projectId: req.params.pid,
+      taskId,
+      title,
+      status,
+      conclusion,
+      rationale,
+      decidedById: status === 'decided' ? req.user.id : null,
+      decidedByName: status === 'decided' ? actorName : '',
+      decidedAt: status === 'decided' ? now : null,
+      version: 1,
+      createdBy: req.user.id,
+      createdAt: now,
+      updatedAt: now,
+      revisions: [
+        {
+          id: crypto.randomUUID(),
+          version: 1,
+          status,
+          conclusion,
+          rationale,
+          changedById: req.user.id,
+          changedByName: actorName,
+          changeNote: String(req.body?.changeNote || '').trim() || (status === 'decided' ? '建立並拍板決策' : '提出待拍板決策'),
+          createdAt: now,
+        },
+      ],
+    };
+    state.decisions.push(dec);
+    addLog(state, {
+      workspaceId: access.project.workspaceId,
+      projectId: req.params.pid,
+      user: req.user,
+      entityType: 'decision',
+      entityId: dec.id,
+      action: 'create',
+      summary: `新增決策「${title}」（${DEC_LABELS[status]}）`,
+    });
+    saveState(state);
+    res.status(201).json({ decision: dec });
+  });
+
+  app.patch('/api/projects/:pid/decisions/:did', requireAuth, (req, res) => {
+    const state = loadState();
+    const access = resolveAccess(state, req.user.id, req.params.pid);
+    if (!access) return res.status(404).json({ error: '找不到此專案或無存取權限。' });
+    if (!canEditProject(access.projectRole)) {
+      return res.status(403).json({ error: '你在此專案的角色無法修改決策紀錄。' });
+    }
+    const dec = state.decisions.find((d) => d.id === req.params.did && d.projectId === req.params.pid);
+    if (!dec) return res.status(404).json({ error: '找不到此決策紀錄。' });
+
+    const prevStatus = dec.status;
+    if (req.body?.title !== undefined) dec.title = String(req.body.title).trim().slice(0, 160) || dec.title;
+    if (req.body?.status !== undefined && VALID_DEC_STATUS.has(req.body.status)) dec.status = req.body.status;
+    if (req.body?.conclusion !== undefined) dec.conclusion = String(req.body.conclusion).trim().slice(0, 1200);
+    if (req.body?.rationale !== undefined) dec.rationale = String(req.body.rationale).trim().slice(0, 2000);
+    if (req.body?.taskId !== undefined) dec.taskId = req.body.taskId ? String(req.body.taskId).trim() : null;
+
+    const now = Date.now();
+    const actorName = req.user.name || req.user.email;
+    if (dec.status === 'decided' && prevStatus !== 'decided') {
+      dec.decidedById = req.user.id;
+      dec.decidedByName = actorName;
+      dec.decidedAt = now;
+    }
+    dec.version = (dec.version || 1) + 1;
+    dec.updatedAt = now;
+    const changeNote =
+      String(req.body?.changeNote || '').trim() ||
+      (dec.status !== prevStatus ? `狀態變更：${DEC_LABELS[prevStatus]} → ${DEC_LABELS[dec.status]}` : '更新決策結論與原因');
+    dec.revisions = [
+      {
+        id: crypto.randomUUID(),
+        version: dec.version,
+        status: dec.status,
+        conclusion: dec.conclusion,
+        rationale: dec.rationale,
+        changedById: req.user.id,
+        changedByName: actorName,
+        changeNote,
+        createdAt: now,
+      },
+      ...(dec.revisions || []),
+    ];
+    addLog(state, {
+      workspaceId: access.project.workspaceId,
+      projectId: req.params.pid,
+      user: req.user,
+      entityType: 'decision',
+      entityId: dec.id,
+      action: 'update',
+      summary: `修訂決策「${dec.title}」（v${dec.version} · ${changeNote}）`,
+    });
+    saveState(state);
+    res.json({ decision: dec });
+  });
+
+  app.delete('/api/projects/:pid/decisions/:did', requireAuth, (req, res) => {
+    const state = loadState();
+    const access = resolveAccess(state, req.user.id, req.params.pid);
+    if (!access) return res.status(404).json({ error: '找不到此專案或無存取權限。' });
+    if (!canEditProject(access.projectRole)) {
+      return res.status(403).json({ error: '你在此專案的角色無法刪除決策紀錄。' });
+    }
+    const existing = state.decisions.find((d) => d.id === req.params.did && d.projectId === req.params.pid);
+    if (!existing) return res.status(404).json({ error: '找不到此決策紀錄。' });
+    state.decisions = state.decisions.filter((d) => d.id !== req.params.did);
+    addLog(state, {
+      workspaceId: access.project.workspaceId,
+      projectId: req.params.pid,
+      user: req.user,
+      entityType: 'decision',
+      entityId: req.params.did,
+      action: 'delete',
+      summary: `刪除決策「${existing.title}」`,
+    });
+    saveState(state);
+    res.json({ message: '決策紀錄已刪除。' });
+  });
+
+  function getLocalDigestConfig(state, ws, ent) {
+    const existing = state.digestConfigs.find((c) => c.workspaceId === ws.id);
+    const isStarter = ent.effectivePlan === 'starter';
+    return {
+      workspaceId: ws.id,
+      enabled: existing ? Boolean(existing.enabled) : true,
+      cadence: isStarter ? 'weekly' : existing?.cadence || 'daily',
+      weekday: existing?.weekday || 1,
+      sendHour: Number.isInteger(existing?.sendHour) ? existing.sendHour : 9,
+      timezone: existing?.timezone || ws.timezone || 'Asia/Taipei',
+      recipientMode: existing?.recipientMode || 'all',
+      customRecipients: existing?.customRecipients || [],
+      lastSentDate: existing?.lastSentDate || null,
+      updatedAt: existing?.updatedAt || ws.createdAt,
+    };
+  }
+
+  function buildLocalDigest(state, ws, config) {
+    const today = todayTaipeiIso();
+    const soon = addDays(today, 3);
+    const projects = state.projects.filter(
+      (p) => p.workspaceId === ws.id && p.status === 'active' && p.visibility !== 'private'
+    );
+    const pMap = new Map(projects.map((p) => [p.id, p]));
+    const pIds = new Set(projects.map((p) => p.id));
+    const tasks = state.tasks.filter((t) => pIds.has(t.projectId));
+    const decisions = state.decisions.filter((d) => pIds.has(d.projectId));
+
+    const completedTasks = tasks
+      .filter((t) => t.statusCol === 'done')
+      .slice(0, 10)
+      .map((t) => ({ id: t.id, projectName: pMap.get(t.projectId)?.name || '', title: t.title, assigneeName: t.assigneeName || '未指派', accepted: Boolean(t.accepted), dueDate: t.dueDate || '' }));
+    const blockedTasks = tasks
+      .filter((t) => t.statusCol !== 'done' && String(t.blockerNote || '').trim())
+      .slice(0, 10)
+      .map((t) => ({ id: t.id, projectName: pMap.get(t.projectId)?.name || '', title: t.title, assigneeName: t.assigneeName || '未指派', blockerNote: t.blockerNote, dueDate: t.dueDate || '' }));
+    const pendingDecisions = decisions
+      .filter((d) => d.status === 'proposed')
+      .slice(0, 10)
+      .map((d) => ({ id: d.id, projectName: pMap.get(d.projectId)?.name || '', title: d.title, conclusion: d.conclusion || '', rationale: d.rationale || '' }));
+    const recentDecisions = decisions
+      .filter((d) => d.status === 'decided')
+      .slice(0, 6)
+      .map((d) => ({ id: d.id, projectName: pMap.get(d.projectId)?.name || '', title: d.title, decidedByName: d.decidedByName || '', conclusion: d.conclusion || '' }));
+    const dueSoonTasks = tasks
+      .filter((t) => t.statusCol !== 'done' && t.dueDate && t.dueDate <= soon)
+      .sort((a, b) => String(a.dueDate).localeCompare(String(b.dueDate)))
+      .slice(0, 10)
+      .map((t) => ({ id: t.id, projectName: pMap.get(t.projectId)?.name || '', title: t.title, assigneeName: t.assigneeName || '未指派', dueDate: t.dueDate, overdue: t.dueDate < today }));
+    const inProgressTasks = tasks
+      .filter((t) => t.statusCol === 'in_progress')
+      .slice(0, 10)
+      .map((t) => ({ id: t.id, projectName: pMap.get(t.projectId)?.name || '', title: t.title, assigneeName: t.assigneeName || '未指派', dueDate: t.dueDate || '' }));
+
+    const cadenceLabel = config.cadence === 'weekly' ? '每週非同步進度摘要' : '每日非同步進度摘要';
+    const subject = `[Cadence] ${ws.name} · ${cadenceLabel}（${today}）`;
+    const counts = {
+      projects: projects.length,
+      completed: completedTasks.length,
+      blocked: blockedTasks.length,
+      pendingDecisions: pendingDecisions.length,
+      dueSoon: dueSoonTasks.length,
+      inProgress: inProgressTasks.length,
+    };
+    const text = `${ws.name} — ${cadenceLabel}（${today}）\n完成 ${counts.completed}｜卡關 ${counts.blocked}｜待拍板 ${counts.pendingDecisions}｜近期到期 ${counts.dueSoon}`;
+    return {
+      generatedAt: Date.now(),
+      dateIso: today,
+      timezone: config.timezone,
+      cadence: config.cadence,
+      subject,
+      counts,
+      sections: { completedTasks, blockedTasks, pendingDecisions, recentDecisions, dueSoonTasks, inProgressTasks },
+      text,
+      html: `<p>${text.replace(/\n/g, '<br>')}</p>`,
+    };
+  }
+
+  app.get('/api/workspaces/:wid/digest-config', requireAuth, (req, res) => {
+    const state = loadState();
+    const ws = state.workspaces.find((w) => w.id === req.params.wid);
+    const myMem = state.workspaceMembers.find((m) => m.workspaceId === req.params.wid && m.userId === req.user.id);
+    if (!ws || !myMem) return res.status(404).json({ error: '找不到此工作區或無存取權限。' });
+    const ent = getEntitlement(state, ws);
+    const users = readJson(USERS_FILE, []);
+    const members = state.workspaceMembers
+      .filter((m) => m.workspaceId === ws.id)
+      .map((m) => {
+        const u = users.find((x) => x.id === m.userId);
+        return u ? { id: u.id, name: u.name, email: u.email, role: m.role } : null;
+      })
+      .filter(Boolean);
+    res.json({
+      config: getLocalDigestConfig(state, ws, ent),
+      entitlement: ent,
+      canManage: myMem.role === 'owner' || myMem.role === 'admin',
+      mailProvider: resolveMailProvider ? resolveMailProvider() : 'none',
+      members,
+      runs: state.digestRuns.filter((r) => r.workspaceId === ws.id).slice(0, 12),
+    });
+  });
+
+  app.put('/api/workspaces/:wid/digest-config', requireAuth, (req, res) => {
+    const state = loadState();
+    const ws = state.workspaces.find((w) => w.id === req.params.wid);
+    const myMem = state.workspaceMembers.find((m) => m.workspaceId === req.params.wid && m.userId === req.user.id);
+    if (!ws || !myMem) return res.status(404).json({ error: '找不到此工作區或無存取權限。' });
+    if (myMem.role !== 'owner' && myMem.role !== 'admin') {
+      return res.status(403).json({ error: '只有工作區擁有者或管理員可以修改摘要廣播排程。' });
+    }
+    const ent = getEntitlement(state, ws);
+    const curr = getLocalDigestConfig(state, ws, ent);
+    const next = Object.assign({}, curr, {
+      enabled: req.body?.enabled !== undefined ? Boolean(req.body.enabled) : curr.enabled,
+      cadence: ent.effectivePlan === 'starter' ? 'weekly' : req.body?.cadence || curr.cadence,
+      weekday: Number(req.body?.weekday) || curr.weekday,
+      sendHour: Number.isInteger(Number(req.body?.sendHour)) ? Number(req.body.sendHour) : curr.sendHour,
+      timezone: req.body?.timezone || curr.timezone,
+      recipientMode: req.body?.recipientMode || curr.recipientMode,
+      customRecipients: Array.isArray(req.body?.customRecipients) ? req.body.customRecipients : curr.customRecipients,
+      updatedAt: Date.now(),
+    });
+    state.digestConfigs = state.digestConfigs.filter((c) => c.workspaceId !== ws.id);
+    state.digestConfigs.push(next);
+    saveState(state);
+    res.json({ message: '非同步進度廣播設定已儲存。', config: next });
+  });
+
+  app.get('/api/workspaces/:wid/digest-preview', requireAuth, (req, res) => {
+    const state = loadState();
+    const ws = state.workspaces.find((w) => w.id === req.params.wid);
+    const myMem = state.workspaceMembers.find((m) => m.workspaceId === req.params.wid && m.userId === req.user.id);
+    if (!ws || !myMem) return res.status(404).json({ error: '找不到此工作區或無存取權限。' });
+    const ent = getEntitlement(state, ws);
+    const config = getLocalDigestConfig(state, ws, ent);
+    res.json({ digest: buildLocalDigest(state, ws, config) });
+  });
+
+  app.post('/api/workspaces/:wid/digest-send', requireAuth, async (req, res) => {
+    const state = loadState();
+    const ws = state.workspaces.find((w) => w.id === req.params.wid);
+    const myMem = state.workspaceMembers.find((m) => m.workspaceId === req.params.wid && m.userId === req.user.id);
+    if (!ws || !myMem) return res.status(404).json({ error: '找不到此工作區或無存取權限。' });
+    const ent = getEntitlement(state, ws);
+    const config = getLocalDigestConfig(state, ws, ent);
+    const digest = buildLocalDigest(state, ws, config);
+    const users = readJson(USERS_FILE, []);
+    const recipients = req.body?.onlyMe
+      ? [req.user.email]
+      : config.recipientMode === 'custom' && config.customRecipients.length
+        ? config.customRecipients
+        : state.workspaceMembers
+            .filter((m) => m.workspaceId === ws.id)
+            .map((m) => users.find((u) => u.id === m.userId)?.email)
+            .filter(Boolean);
+
+    const sentTo = [];
+    const failed = [];
+    for (const email of recipients) {
+      try {
+        await sendMailMessage(email, { subject: digest.subject, text: digest.text, html: digest.html });
+        sentTo.push(email);
+      } catch (err) {
+        failed.push(`${email}: ${err.message}`);
+      }
+    }
+    const run = {
+      id: crypto.randomUUID(),
+      workspaceId: ws.id,
+      triggerType: 'manual',
+      cadence: config.cadence,
+      recipientCount: sentTo.length,
+      recipients,
+      subject: digest.subject,
+      summary: digest.counts,
+      status: failed.length === 0 ? 'sent' : sentTo.length > 0 ? 'partial' : 'failed',
+      errorMessage: failed.join('; '),
+      createdAt: Date.now(),
+    };
+    state.digestRuns.unshift(run);
+    saveState(state);
+    if (sentTo.length === 0) return res.status(502).json({ error: failed[0] || '寄信失敗。' });
+    res.json({ message: `已成功將非同步進度摘要寄送至 ${sentTo.join('、')}！`, sentTo, failed, runId: run.id });
   });
 }
 

@@ -116,11 +116,11 @@ function computeEntitlement(ws, memberCount, activeProjectCount) {
   };
 }
 
-function canEditProject(role) {
+export function canEditProject(role) {
   return role === 'owner' || role === 'editor';
 }
 
-function canManageProject(projectRole, wsRole) {
+export function canManageProject(projectRole, wsRole) {
   return projectRole === 'owner' || wsRole === 'owner' || wsRole === 'admin';
 }
 
@@ -157,7 +157,7 @@ function formatDependency(row) {
   };
 }
 
-async function writeAuditLog(db, entry) {
+export async function writeAuditLog(db, entry) {
   const id = crypto.randomUUID();
   await db
     .prepare(
@@ -180,7 +180,7 @@ async function writeAuditLog(db, entry) {
     .run();
 }
 
-async function getWorkspaceWithUsage(db, workspaceId) {
+export async function getWorkspaceWithUsage(db, workspaceId) {
   const ws = await db.prepare('SELECT * FROM workspaces WHERE id = ?').bind(workspaceId).first();
   if (!ws) return null;
 
@@ -199,7 +199,7 @@ async function getWorkspaceWithUsage(db, workspaceId) {
   return { ws, entitlement };
 }
 
-async function resolveProjectAccess(db, userId, projectId) {
+export async function resolveProjectAccess(db, userId, projectId) {
   const project = await db.prepare('SELECT * FROM projects WHERE id = ?').bind(projectId).first();
   if (!project) return null;
 
@@ -398,6 +398,98 @@ async function bootstrapDefaultWorkspace(db, user) {
     )
     .bind(crypto.randomUUID(), projId, t2, t3, now)
     .run();
+
+  // Phase 2 seed decisions & digest config (best-effort if tables exist)
+  try {
+    const actorName = user.name || user.email;
+    const dec1 = crypto.randomUUID();
+    const dec2 = crypto.randomUUID();
+    await db
+      .prepare(
+        `INSERT INTO decisions
+         (id, workspace_id, project_id, task_id, title, status, conclusion, rationale, decided_by_id, decided_by_name, decided_at, version, created_by, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, 'decided', ?, ?, ?, ?, ?, 1, ?, ?, ?)`
+      )
+      .bind(
+        dec1,
+        wsId,
+        projId,
+        t2,
+        '忘記密碼採用 6 位數一次性驗證碼（15 分鐘失效）',
+        '統一改用 6 位數驗證碼並支援 GAS Gmail／Resend 雙通道寄信。',
+        '相較長網址連結，6 位數驗證碼在跨裝置與本機測試更直覺，並搭配 5 次錯誤鎖定確保安全。',
+        user.id,
+        actorName,
+        now,
+        user.id,
+        now,
+        now
+      )
+      .run();
+    await db
+      .prepare(
+        `INSERT INTO decision_revisions
+         (id, decision_id, version, status, conclusion, rationale, changed_by_id, changed_by_name, change_note, created_at)
+         VALUES (?, ?, 1, 'decided', ?, ?, ?, ?, '建立並拍板初始決策', ?)`
+      )
+      .bind(
+        crypto.randomUUID(),
+        dec1,
+        '統一改用 6 位數驗證碼並支援 GAS Gmail／Resend 雙通道寄信。',
+        '相較長網址連結，6 位數驗證碼在跨裝置與本機測試更直覺，並搭配 5 次錯誤鎖定確保安全。',
+        user.id,
+        actorName,
+        now
+      )
+      .run();
+
+    await db
+      .prepare(
+        `INSERT INTO decisions
+         (id, workspace_id, project_id, task_id, title, status, conclusion, rationale, decided_by_id, decided_by_name, decided_at, version, created_by, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, 'proposed', ?, ?, NULL, '', NULL, 1, ?, ?, ?)`
+      )
+      .bind(
+        dec2,
+        wsId,
+        projId,
+        t3,
+        '是否於第 9 週將每週同步會議全面改為非同步摘要廣播？',
+        '建議改為週一至週五 09:00 自動寄出摘要，僅針對卡關項約 15 分鐘短會。',
+        '目前團隊每週一早上花 40 分鐘口頭報進度，若改由看板與摘要呈現，預計可減少 30% 以上會議時間。',
+        user.id,
+        now,
+        now
+      )
+      .run();
+    await db
+      .prepare(
+        `INSERT INTO decision_revisions
+         (id, decision_id, version, status, conclusion, rationale, changed_by_id, changed_by_name, change_note, created_at)
+         VALUES (?, ?, 1, 'proposed', ?, ?, ?, ?, '提出待拍板決策草案', ?)`
+      )
+      .bind(
+        crypto.randomUUID(),
+        dec2,
+        '建議改為週一至週五 09:00 自動寄出摘要，僅針對卡關項約 15 分鐘短會。',
+        '目前團隊每週一早上花 40 分鐘口頭報進度，若改由看板與摘要呈現，預計可減少 30% 以上會議時間。',
+        user.id,
+        actorName,
+        now
+      )
+      .run();
+
+    await db
+      .prepare(
+        `INSERT INTO digest_configs
+         (workspace_id, enabled, cadence, weekday, send_hour, timezone, recipient_mode, custom_recipients_json, last_sent_date, updated_by, updated_at)
+         VALUES (?, 1, 'daily', 1, 9, 'Asia/Taipei', 'all', '[]', NULL, ?, ?)`
+      )
+      .bind(wsId, user.id, now)
+      .run();
+  } catch {
+    // ignore if Phase 2 tables not migrated yet
+  }
 
   await writeAuditLog(db, {
     workspaceId: wsId,
@@ -1210,6 +1302,62 @@ export async function handleWorkspaceRoute(request, env, cors, helpers) {
       .bind(pid)
       .all();
 
+    let decisions = [];
+    try {
+      const decsRes = await db
+        .prepare('SELECT * FROM decisions WHERE project_id = ? ORDER BY updated_at DESC, created_at DESC')
+        .bind(pid)
+        .all();
+      const decRows = decsRes.results || [];
+      if (decRows.length > 0) {
+        const revRes = await db
+          .prepare(
+            `SELECT r.* FROM decision_revisions r
+             JOIN decisions d ON d.id = r.decision_id
+             WHERE d.project_id = ?
+             ORDER BY r.version DESC`
+          )
+          .bind(pid)
+          .all();
+        const revMap = new Map();
+        for (const r of revRes.results || []) {
+          if (!revMap.has(r.decision_id)) revMap.set(r.decision_id, []);
+          revMap.get(r.decision_id).push({
+            id: r.id,
+            decisionId: r.decision_id,
+            version: r.version,
+            status: r.status,
+            conclusion: r.conclusion || '',
+            rationale: r.rationale || '',
+            changedById: r.changed_by_id,
+            changedByName: r.changed_by_name,
+            changeNote: r.change_note || '',
+            createdAt: r.created_at,
+          });
+        }
+        decisions = decRows.map((d) => ({
+          id: d.id,
+          workspaceId: d.workspace_id,
+          projectId: d.project_id,
+          taskId: d.task_id || null,
+          title: d.title,
+          status: d.status,
+          conclusion: d.conclusion || '',
+          rationale: d.rationale || '',
+          decidedById: d.decided_by_id || null,
+          decidedByName: d.decided_by_name || '',
+          decidedAt: d.decided_at || null,
+          version: d.version || 1,
+          createdBy: d.created_by,
+          createdAt: d.created_at,
+          updatedAt: d.updated_at,
+          revisions: revMap.get(d.id) || [],
+        }));
+      }
+    } catch {
+      decisions = [];
+    }
+
     return json(
       {
         project: {
@@ -1233,6 +1381,7 @@ export async function handleWorkspaceRoute(request, env, cors, helpers) {
         })),
         tasks: (tasksRes.results || []).map(formatTask),
         dependencies: (depsRes.results || []).map(formatDependency),
+        decisions,
         recentLogs: logsRes.results || [],
       },
       200,

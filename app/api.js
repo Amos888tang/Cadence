@@ -92,4 +92,32 @@ export const api = {
     apiRequest(`/api/projects/${encodeURIComponent(pid)}/dependencies/${encodeURIComponent(depId)}`, {
       method: 'DELETE',
     }),
+
+  // Phase 2: Decision Ledger
+  listDecisions: (pid) => apiRequest(`/api/projects/${encodeURIComponent(pid)}/decisions`),
+  createDecision: (pid, payload) =>
+    apiRequest(`/api/projects/${encodeURIComponent(pid)}/decisions`, { method: 'POST', body: payload }),
+  updateDecision: (pid, did, payload) =>
+    apiRequest(`/api/projects/${encodeURIComponent(pid)}/decisions/${encodeURIComponent(did)}`, {
+      method: 'PATCH',
+      body: payload,
+    }),
+  deleteDecision: (pid, did) =>
+    apiRequest(`/api/projects/${encodeURIComponent(pid)}/decisions/${encodeURIComponent(did)}`, {
+      method: 'DELETE',
+    }),
+
+  // Phase 2: Async Progress Digests
+  getDigestConfig: (wid) => apiRequest(`/api/workspaces/${encodeURIComponent(wid)}/digest-config`),
+  saveDigestConfig: (wid, payload) =>
+    apiRequest(`/api/workspaces/${encodeURIComponent(wid)}/digest-config`, {
+      method: 'PUT',
+      body: payload,
+    }),
+  getDigestPreview: (wid) => apiRequest(`/api/workspaces/${encodeURIComponent(wid)}/digest-preview`),
+  sendDigest: (wid, payload = {}) =>
+    apiRequest(`/api/workspaces/${encodeURIComponent(wid)}/digest-send`, {
+      method: 'POST',
+      body: payload,
+    }),
 };

@@ -8,9 +8,13 @@ import {
   removeTaskFromStore,
   addDependencyInStore,
   removeDependencyFromStore,
+  upsertDecisionInStore,
+  removeDecisionFromStore,
 } from './store.js';
 import { renderKanban } from './views/kanban.js';
 import { renderTimeline } from './views/timeline.js';
+import { renderDecisionsView } from './views/decisions.js';
+import { renderDigestsView } from './views/digests.js';
 import { renderAccessView } from './views/access.js';
 
 const ROLE_LABELS = {
@@ -52,10 +56,14 @@ const els = {
   syncStatus: document.getElementById('syncStatus'),
   viewKanban: document.getElementById('viewKanban'),
   viewTimeline: document.getElementById('viewTimeline'),
+  viewDecisions: document.getElementById('viewDecisions'),
+  viewDigests: document.getElementById('viewDigests'),
   viewAccess: document.getElementById('viewAccess'),
   toast: document.getElementById('toast'),
   taskDialog: document.getElementById('taskDialog'),
   taskForm: document.getElementById('taskForm'),
+  decisionDialog: document.getElementById('decisionDialog'),
+  decisionForm: document.getElementById('decisionForm'),
   projectDialog: document.getElementById('projectDialog'),
   projectForm: document.getElementById('projectForm'),
   workspaceDialog: document.getElementById('workspaceDialog'),
@@ -115,7 +123,29 @@ async function loadProjects(preferredProjectId) {
       ? preferredProjectId
       : state.projects[0]?.id || null;
   state.activeProjectId = nextPid;
+  state.digestState = null;
   await loadBoard();
+  if (state.activeView === 'digests') {
+    await loadDigestState();
+  }
+}
+
+async function loadDigestState() {
+  if (!state.activeWorkspaceId) {
+    state.digestState = null;
+    notify();
+    return;
+  }
+  try {
+    const [cfgData, prevData] = await Promise.all([
+      api.getDigestConfig(state.activeWorkspaceId),
+      api.getDigestPreview(state.activeWorkspaceId),
+    ]);
+    state.digestState = Object.assign({}, cfgData, { preview: prevData.digest });
+    notify();
+  } catch (err) {
+    showToast(err.message || '載入非同步進度廣播失敗。', true);
+  }
 }
 
 async function loadBoard() {
@@ -175,7 +205,97 @@ function populateTaskModal(task) {
   });
 
   renderTaskDependenciesInModal(task);
+  renderTaskDecisionsInModal(task);
   els.taskDialog.showModal();
+}
+
+function renderTaskDecisionsInModal(task) {
+  const box = document.getElementById('taskDecisionsSection');
+  const list = document.getElementById('taskDecisionsList');
+  const quickBtn = document.getElementById('btnQuickAttachDecision');
+
+  if (!task || !state.board) {
+    box.setAttribute('hidden', '');
+    return;
+  }
+  box.removeAttribute('hidden');
+  quickBtn.hidden = !state.board.canEdit;
+
+  const linked = (state.board.decisions || []).filter((d) => d.taskId === task.id);
+  list.innerHTML = '';
+  if (linked.length === 0) {
+    const li = document.createElement('li');
+    li.style.color = '#4B6360';
+    li.textContent = '目前尚未掛載決策紀錄。';
+    list.appendChild(li);
+    return;
+  }
+
+  const labelMap = { proposed: '待拍板', decided: '已拍板', superseded: '已更新取代' };
+  for (const dec of linked) {
+    const li = document.createElement('li');
+    const span = document.createElement('span');
+    span.textContent = `[${labelMap[dec.status] || dec.status}] ${dec.title}（v${dec.version || 1}）`;
+    li.appendChild(span);
+
+    const openBtn = document.createElement('button');
+    openBtn.type = 'button';
+    openBtn.className = 'text-btn';
+    openBtn.textContent = '檢視';
+    openBtn.addEventListener('click', () => {
+      els.taskDialog.close();
+      populateDecisionModal(dec);
+    });
+    li.appendChild(openBtn);
+    list.appendChild(li);
+  }
+}
+
+let editingDecisionId = null;
+
+function populateDecisionModal(decision, presetTaskId = null) {
+  const board = state.board;
+  if (!board) return;
+
+  editingDecisionId = decision ? decision.id : null;
+  document.getElementById('decisionDialogTitle').textContent = decision ? '編輯／修訂決策紀錄' : '新增決策紀錄';
+  document.getElementById('decId').value = decision ? decision.id : '';
+  document.getElementById('decTitle').value = decision ? decision.title : '';
+  document.getElementById('decStatus').value = decision ? decision.status : 'proposed';
+  document.getElementById('decConclusion').value = decision ? decision.conclusion || '' : '';
+  document.getElementById('decRationale').value = decision ? decision.rationale || '' : '';
+  document.getElementById('decChangeNote').value = '';
+
+  const taskSel = document.getElementById('decTask');
+  const selectedTaskId = decision ? decision.taskId : presetTaskId;
+  taskSel.innerHTML =
+    '<option value="">（不指定任務，掛載於整個專案）</option>' +
+    (board.tasks || [])
+      .map(
+        (t) =>
+          `<option value="${t.id}" ${selectedTaskId === t.id ? 'selected' : ''}>${t.title}</option>`
+      )
+      .join('');
+
+  const deciderSel = document.getElementById('decDecider');
+  const defaultDeciderId = decision?.decidedById || state.user?.id || '';
+  deciderSel.innerHTML = (board.members || [])
+    .map(
+      (m) =>
+        `<option value="${m.id}" ${defaultDeciderId === m.id ? 'selected' : ''}>${m.name}（${m.email}）</option>`
+    )
+    .join('');
+
+  const canEdit = Boolean(board.canEdit);
+  const delBtn = document.getElementById('btnDeleteDecision');
+  if (decision && canEdit) delBtn.removeAttribute('hidden');
+  else delBtn.setAttribute('hidden', '');
+
+  els.decisionForm.querySelectorAll('input, select, textarea, button[type="submit"]').forEach((el) => {
+    if (el.id !== 'decId') el.disabled = !canEdit;
+  });
+
+  els.decisionDialog.showModal();
 }
 
 function renderTaskDependenciesInModal(task) {
@@ -318,6 +438,60 @@ const viewHandlers = {
       showToast(err.message, true);
     }
   },
+
+  // Phase 2: Decisions & Digests handlers
+  onChangeDecisionFilter(filterKey) {
+    state.decisionFilter = filterKey;
+    notify();
+  },
+
+  onOpenDecision(decision, presetTaskId = null) {
+    populateDecisionModal(decision, presetTaskId);
+  },
+
+  async onApproveDecision(decision) {
+    try {
+      const { decision: updated } = await api.updateDecision(state.activeProjectId, decision.id, {
+        status: 'decided',
+        decidedById: state.user?.id,
+        changeNote: '確認拍板定案',
+      });
+      upsertDecisionInStore(updated);
+      showToast(`決策「${updated.title}」已拍板定案（v${updated.version}）！`);
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  },
+
+  async onSaveDigestConfig(payload) {
+    try {
+      const data = await api.saveDigestConfig(state.activeWorkspaceId, payload);
+      await loadDigestState();
+      showToast(data.message || '非同步進度廣播設定已儲存。');
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  },
+
+  async onSendDigest(onlyMe, btnEl) {
+    const orig = btnEl ? btnEl.textContent : '';
+    if (btnEl) {
+      btnEl.disabled = true;
+      btnEl.textContent = '寄送中…';
+    }
+    try {
+      const data = await api.sendDigest(state.activeWorkspaceId, { onlyMe });
+      await loadDigestState();
+      showToast(data.message || '已寄出非同步進度摘要！');
+    } catch (err) {
+      showToast(err.message, true);
+    } finally {
+      if (btnEl) {
+        btnEl.disabled = false;
+        btnEl.textContent = orig;
+      }
+    }
+  },
 };
 
 /* ---------- Render Shell & Active View ---------- */
@@ -425,12 +599,18 @@ function renderApp() {
   });
   els.viewKanban.hidden = state.activeView !== 'kanban';
   els.viewTimeline.hidden = state.activeView !== 'timeline';
+  els.viewDecisions.hidden = state.activeView !== 'decisions';
+  els.viewDigests.hidden = state.activeView !== 'digests';
   els.viewAccess.hidden = state.activeView !== 'access';
 
   if (state.activeView === 'kanban') {
     renderKanban(els.viewKanban, viewHandlers);
   } else if (state.activeView === 'timeline') {
     renderTimeline(els.viewTimeline, viewHandlers);
+  } else if (state.activeView === 'decisions') {
+    renderDecisionsView(els.viewDecisions, viewHandlers);
+  } else if (state.activeView === 'digests') {
+    renderDigestsView(els.viewDigests, viewHandlers);
   } else {
     renderAccessView(els.viewAccess, viewHandlers);
   }
@@ -441,11 +621,30 @@ function renderApp() {
 subscribe(renderApp);
 
 document.querySelectorAll('[data-view]').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    state.activeView = btn.dataset.view;
+  btn.addEventListener('click', async () => {
+    const nextView = btn.dataset.view;
+    state.activeView = nextView;
     notify();
+    if (nextView === 'digests') {
+      await loadDigestState();
+    } else if (nextView === 'access' && state.activeProjectId) {
+      await loadBoard();
+    }
   });
 });
+
+// Light-dismiss fallback for browsers without closedby support (Safari)
+if (!('closedBy' in HTMLDialogElement.prototype)) {
+  const outside = (e, dlg) => {
+    const r = dlg.getBoundingClientRect();
+    return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+  };
+  document.querySelectorAll('dialog[closedby="any"]').forEach((dlg) => {
+    let pressedOutside = false;
+    dlg.addEventListener('pointerdown', (e) => { pressedOutside = outside(e, dlg); });
+    dlg.addEventListener('pointerup', (e) => { if (pressedOutside && outside(e, dlg)) dlg.close(); });
+  });
+}
 
 document.querySelectorAll('[data-close-dialog]').forEach((btn) => {
   btn.addEventListener('click', () => {
@@ -475,7 +674,54 @@ els.filterBlocked.addEventListener('change', () => {
 els.btnRefresh.addEventListener('click', async () => {
   try {
     await loadBoard();
+    if (state.activeView === 'digests') await loadDigestState();
     showToast('已重新同步最新資料。');
+  } catch (err) {
+    showToast(err.message, true);
+  }
+});
+
+document.getElementById('btnQuickAttachDecision').addEventListener('click', () => {
+  const tid = editingTaskId;
+  els.taskDialog.close();
+  populateDecisionModal(null, tid);
+});
+
+els.decisionForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const payload = {
+    title: document.getElementById('decTitle').value.trim(),
+    status: document.getElementById('decStatus').value,
+    taskId: document.getElementById('decTask').value || null,
+    conclusion: document.getElementById('decConclusion').value.trim(),
+    rationale: document.getElementById('decRationale').value.trim(),
+    decidedById: document.getElementById('decDecider').value || undefined,
+    changeNote: document.getElementById('decChangeNote').value.trim() || undefined,
+  };
+  try {
+    if (editingDecisionId) {
+      const { decision } = await api.updateDecision(state.activeProjectId, editingDecisionId, payload);
+      upsertDecisionInStore(decision);
+      els.decisionDialog.close();
+      showToast(`已保存決策修訂（v${decision.version}）。`);
+    } else {
+      const { decision } = await api.createDecision(state.activeProjectId, payload);
+      upsertDecisionInStore(decision);
+      els.decisionDialog.close();
+      showToast('已新增決策留痕紀錄。');
+    }
+  } catch (err) {
+    showToast(err.message, true);
+  }
+});
+
+document.getElementById('btnDeleteDecision').addEventListener('click', async () => {
+  if (!editingDecisionId) return;
+  try {
+    await api.deleteDecision(state.activeProjectId, editingDecisionId);
+    removeDecisionFromStore(editingDecisionId);
+    els.decisionDialog.close();
+    showToast('決策紀錄已刪除。');
   } catch (err) {
     showToast(err.message, true);
   }

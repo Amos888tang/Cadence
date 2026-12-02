@@ -9,3 +9,7 @@ ALLOW_ORIGIN = "https://amos888tang.github.io,http://127.0.0.1:4173,http://local
 binding = "DB"
 database_name = "cadence-auth"
 database_id = "b19b1ddc-d458-44d2-a600-d5553f0f3225"
+
+# 每小時整點掃描各工作區時區，自動寄出非同步進度摘要
+[triggers]
+crons = ["0 * * * *"]
