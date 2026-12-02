@@ -21,6 +21,7 @@ import {
   getWorkspaceWithUsage,
   resolveProjectAccess,
 } from './workspace-routes.js';
+import { dispatchWorkspaceNotifications } from './phase3-routes.js';
 
 const VALID_DECISION_STATUS = new Set(['proposed', 'decided', 'superseded']);
 const VALID_CADENCES = new Set(['daily', 'weekly']);
@@ -655,6 +656,21 @@ export async function handlePhase2Route(request, env, cors, helpers) {
         action: 'create',
         summary: `新增決策「${title}」（${DECISION_STATUS_LABELS[status]}）`,
       });
+
+      // Phase 3 Integration Hub notification hook (Slack/Teams filter)
+      try {
+        const wsInfo = await getWorkspaceWithUsage(db, access.project.workspace_id);
+        await dispatchWorkspaceNotifications(db, access.project.workspace_id, {
+          eventType: status === 'proposed' ? 'decision.proposed' : 'decision.decided',
+          title,
+          body: conclusion || rationale || `決策狀態：${DECISION_STATUS_LABELS[status]}`,
+          workspaceName: wsInfo?.ws?.name || 'Cadence',
+          projectName: access.project.name,
+          actorName,
+        });
+      } catch {
+        // non-blocking notification dispatch
+      }
 
       const createdRow = await db.prepare('SELECT * FROM decisions WHERE id = ?').bind(id).first();
       const revRow = await db.prepare('SELECT * FROM decision_revisions WHERE id = ?').bind(revId).first();

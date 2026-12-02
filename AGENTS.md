@@ -15,8 +15,8 @@
 
 - `index.html`：主頁面（GitHub Pages 入口），含原生 `<dialog>` 認證彈窗與跨網域 Bearer Token 邏輯；本機開啟 `127.0.0.1:4173` 時自動連本機 Express，線上開啟時自動連 Cloudflare Worker。
 - `Cadence-landing.html`：與 `index.html` 保持同步的備份檔名；**修改 `index.html` 後請同步複製至 `Cadence-landing.html`**。
-- `app.html`、`app/`：Phase 1 + Phase 2 團隊協作工作台（零建置 ES Modules），支援工作區、14 天試用與 Starter 配額、專案層級權限（RBAC）、看板 ↔ 時間軸雙向同步、相依性自動順延、**決策留痕與完整修訂歷史**、**非同步進度廣播排程與即時寄送**，以及變更稽核紀錄。
-- `cloudflare-worker/`：線上正式版後端（`worker.js`、`workspace-routes.js`、`phase2-routes.js`、`schema.sql`、`wrangler.toml`，搭配 D1、每小時 Cron Trigger 與 Google Apps Script Gmail / Resend 雙通道寄信）。
+- `app.html`、`app/`：Phase 1 + Phase 2 + Phase 3 團隊協作工作台（零建置 ES Modules），支援工作區、14 天試用與 Starter 配額、專案層級權限（RBAC）、看板 ↔ 時間軸雙向同步、相依性自動順延、決策留痕與修訂歷史、非同步進度廣播排程與即時寄送、**Jira／Asana／Trello／CSV 匯入精靈（含 30 天原系統對照與還原）**、**Slack／Teams 降噪通知過濾與 GitHub Webhook 同步**，以及變更稽核紀錄。
+- `cloudflare-worker/`：線上正式版後端（`worker.js`、`workspace-routes.js`、`phase2-routes.js`、`phase3-routes.js`、`schema.sql`、`wrangler.toml`，搭配 D1、每小時 Cron Trigger 與 Google Apps Script Gmail / Resend 雙通道寄信）。
 - `google-apps-script/mail-relay.gs`：免費免網域 Gmail 寄信中繼腳本（Google Apps Script Web App，搭配 `GAS_MAIL_URL` 與 `GAS_MAIL_SECRET`）。
 - `docs/ARCHITECTURE.md`：完整系統與程式架構設計文件。
 - `server.js`、`local-workspace-routes.js`、`package.json`、`.env.example`：選用的本機 Node.js／Express 開發伺服器。

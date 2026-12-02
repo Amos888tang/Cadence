@@ -1,5 +1,6 @@
 const crypto = require('crypto');
 const path = require('path');
+const { registerLocalPhase3Routes } = require('./local-phase3-routes');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const TRIAL_DAYS = 14;
@@ -1398,6 +1399,20 @@ function registerWorkspaceRoutes(
     saveState(state);
     if (sentTo.length === 0) return res.status(502).json({ error: failed[0] || '寄信失敗。' });
     res.json({ message: `已成功將非同步進度摘要寄送至 ${sentTo.join('、')}！`, sentTo, failed, runId: run.id });
+  });
+
+  registerLocalPhase3Routes(app, {
+    requireAuth,
+    loadState,
+    saveState,
+    addLog,
+    getEntitlement,
+    resolveAccess,
+    canEditProject,
+    readJson,
+    USERS_FILE,
+    todayTaipeiIso,
+    addDays,
   });
 }
 

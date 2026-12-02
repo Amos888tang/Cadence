@@ -634,6 +634,39 @@ dialog.modal::backdrop { background: rgba(19, 78, 74, 0.45); backdrop-filter: bl
 .digest-muted { color: var(--color-muted-foreground); font-size: 0.8125rem; }
 .digest-empty { font-size: 0.875rem; color: var(--color-muted-foreground); }
 
+/* ===== Phase 3: Import Wizard & Integration Hub ===== */
+.subtabs {
+  display: inline-flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px;
+  padding: 4px; background: var(--color-surface);
+  border: 2px solid var(--color-border); border-radius: var(--radius);
+}
+.subtabs button {
+  min-height: 36px; padding: 0 14px; border: 0; border-radius: var(--radius-sm);
+  background: transparent; color: var(--color-body); font: inherit; font-size: 0.875rem; font-weight: 700; cursor: pointer;
+}
+.subtabs button[aria-selected="true"] {
+  background: var(--color-primary-strong); color: #fff;
+}
+.mapping-box {
+  background: var(--color-background); border: 1px solid var(--color-border);
+  border-radius: var(--radius); padding: 12px; display: grid; gap: 10px;
+}
+.mapping-box__head {
+  display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; align-items: baseline;
+}
+.preview-table-wrap { overflow-x: auto; }
+.preview-table {
+  width: 100%; border-collapse: collapse; font-size: 0.8125rem;
+}
+.preview-table th, .preview-table td {
+  text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--color-border);
+  white-space: nowrap;
+}
+.preview-table th {
+  font-weight: 800; color: var(--color-primary-strong); background: var(--color-surface);
+}
+.preview-table td:nth-child(2) { white-space: normal; min-width: 160px; }
+
 /* ===== Toast ===== */
 .toast {
   position: fixed; right: 20px; bottom: 20px; z-index: 300;

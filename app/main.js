@@ -15,6 +15,8 @@ import { renderKanban } from './views/kanban.js';
 import { renderTimeline } from './views/timeline.js';
 import { renderDecisionsView } from './views/decisions.js';
 import { renderDigestsView } from './views/digests.js';
+import { renderImportsPanel } from './views/imports.js';
+import { renderIntegrationsPanel } from './views/integrations.js';
 import { renderAccessView } from './views/access.js';
 
 const ROLE_LABELS = {
@@ -58,6 +60,7 @@ const els = {
   viewTimeline: document.getElementById('viewTimeline'),
   viewDecisions: document.getElementById('viewDecisions'),
   viewDigests: document.getElementById('viewDigests'),
+  viewConnect: document.getElementById('viewConnect'),
   viewAccess: document.getElementById('viewAccess'),
   toast: document.getElementById('toast'),
   taskDialog: document.getElementById('taskDialog'),
@@ -124,9 +127,29 @@ async function loadProjects(preferredProjectId) {
       : state.projects[0]?.id || null;
   state.activeProjectId = nextPid;
   state.digestState = null;
+  state.importsState = null;
+  state.reconcileDetail = null;
+  state.integrationsState = null;
   await loadBoard();
   if (state.activeView === 'digests') {
     await loadDigestState();
+  } else if (state.activeView === 'connect') {
+    await loadConnectState();
+  }
+}
+
+async function loadConnectState() {
+  if (!state.activeWorkspaceId) return;
+  try {
+    const [impData, intData] = await Promise.all([
+      api.listImports(state.activeWorkspaceId),
+      api.listIntegrations(state.activeWorkspaceId),
+    ]);
+    state.importsState = impData;
+    state.integrationsState = intData;
+    notify();
+  } catch (err) {
+    showToast(err.message || '載入匯入與整合設定失敗。', true);
   }
 }
 
@@ -492,6 +515,121 @@ const viewHandlers = {
       }
     }
   },
+
+  // Phase 3: Import Wizard & Integration Hub handlers
+  async onRunImport(payload, btnEl) {
+    const orig = btnEl ? btnEl.textContent : '';
+    if (btnEl) {
+      btnEl.disabled = true;
+      btnEl.textContent = '匯入中…';
+    }
+    try {
+      const data = await api.runImport(state.activeWorkspaceId, payload);
+      await loadProjects(data.createdProject?.id || payload.projectId || state.activeProjectId);
+      await loadConnectState();
+      if (data.job?.id) {
+        state.reconcileDetail = await api.reconcileImport(state.activeWorkspaceId, data.job.id);
+        notify();
+      }
+      showToast(data.message || '匯入完成！');
+    } catch (err) {
+      showToast(err.message, true);
+    } finally {
+      if (btnEl) {
+        btnEl.disabled = false;
+        btnEl.textContent = orig;
+      }
+    }
+  },
+
+  async onReconcileImport(jobId) {
+    try {
+      state.reconcileDetail = await api.reconcileImport(state.activeWorkspaceId, jobId);
+      notify();
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  },
+
+  async onCompleteImport(jobId) {
+    try {
+      const data = await api.completeImport(state.activeWorkspaceId, jobId);
+      await loadConnectState();
+      if (state.reconcileDetail?.job?.id === jobId) {
+        state.reconcileDetail = await api.reconcileImport(state.activeWorkspaceId, jobId);
+        notify();
+      }
+      showToast(data.message || '已完成系統切換！');
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  },
+
+  async onRollbackImport(jobId) {
+    try {
+      const data = await api.rollbackImport(state.activeWorkspaceId, jobId);
+      await loadBoard();
+      await loadConnectState();
+      if (state.reconcileDetail?.job?.id === jobId) {
+        state.reconcileDetail = await api.reconcileImport(state.activeWorkspaceId, jobId);
+        notify();
+      }
+      showToast(data.message || '已還原匯入批次。');
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  },
+
+  async onCreateIntegration(payload) {
+    try {
+      const data = await api.createIntegration(state.activeWorkspaceId, payload);
+      await loadConnectState();
+      showToast(data.message || '已建立外部整合。');
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  },
+
+  async onToggleIntegration(integ) {
+    try {
+      await api.updateIntegration(state.activeWorkspaceId, integ.id, { enabled: !integ.enabled });
+      await loadConnectState();
+      showToast(integ.enabled ? '已停用此整合。' : '已啟用此整合。');
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  },
+
+  async onDeleteIntegration(iid) {
+    try {
+      await api.deleteIntegration(state.activeWorkspaceId, iid);
+      await loadConnectState();
+      showToast('已移除外部整合。');
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  },
+
+  async onTestIntegration(iid) {
+    try {
+      const data = await api.testIntegration(state.activeWorkspaceId, iid);
+      await loadConnectState();
+      showToast(data.message || '測試通知已完成。');
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  },
+
+  async onSimulateGithub(iid, kind) {
+    try {
+      const data = await api.simulateGithubIntegration(state.activeWorkspaceId, iid, { kind });
+      await loadBoard();
+      await loadConnectState();
+      showToast(data.message || '已模擬同步 GitHub 事件至看板！');
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  },
 };
 
 /* ---------- Render Shell & Active View ---------- */
@@ -601,6 +739,7 @@ function renderApp() {
   els.viewTimeline.hidden = state.activeView !== 'timeline';
   els.viewDecisions.hidden = state.activeView !== 'decisions';
   els.viewDigests.hidden = state.activeView !== 'digests';
+  els.viewConnect.hidden = state.activeView !== 'connect';
   els.viewAccess.hidden = state.activeView !== 'access';
 
   if (state.activeView === 'kanban') {
@@ -611,9 +750,41 @@ function renderApp() {
     renderDecisionsView(els.viewDecisions, viewHandlers);
   } else if (state.activeView === 'digests') {
     renderDigestsView(els.viewDigests, viewHandlers);
+  } else if (state.activeView === 'connect') {
+    renderConnectView(els.viewConnect, viewHandlers);
   } else {
     renderAccessView(els.viewAccess, viewHandlers);
   }
+}
+
+function renderConnectView(container, handlers) {
+  const wrap = document.createElement('div');
+  const subtabs = document.createElement('div');
+  subtabs.className = 'subtabs';
+  subtabs.setAttribute('role', 'tablist');
+  subtabs.innerHTML = `
+    <button type="button" role="tab" id="subtabImports" aria-selected="${state.connectSubTab === 'imports' ? 'true' : 'false'}">匯入精靈（30 天對照期）</button>
+    <button type="button" role="tab" id="subtabIntegrations" aria-selected="${state.connectSubTab === 'integrations' ? 'true' : 'false'}">外部整合（Slack／Teams／GitHub）</button>
+  `;
+  subtabs.querySelector('#subtabImports').addEventListener('click', () => {
+    state.connectSubTab = 'imports';
+    notify();
+  });
+  subtabs.querySelector('#subtabIntegrations').addEventListener('click', () => {
+    state.connectSubTab = 'integrations';
+    notify();
+  });
+  wrap.appendChild(subtabs);
+
+  const body = document.createElement('div');
+  if (state.connectSubTab === 'imports') {
+    renderImportsPanel(body, handlers);
+  } else {
+    renderIntegrationsPanel(body, handlers);
+  }
+  wrap.appendChild(body);
+  container.innerHTML = '';
+  container.appendChild(wrap);
 }
 
 /* ---------- Event Listeners ---------- */
@@ -627,6 +798,8 @@ document.querySelectorAll('[data-view]').forEach((btn) => {
     notify();
     if (nextView === 'digests') {
       await loadDigestState();
+    } else if (nextView === 'connect') {
+      await loadConnectState();
     } else if (nextView === 'access' && state.activeProjectId) {
       await loadBoard();
     }

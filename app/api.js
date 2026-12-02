@@ -120,4 +120,45 @@ export const api = {
       method: 'POST',
       body: payload,
     }),
+
+  // Phase 3: Import Wizard & 30-Day Shadow-Sync Reconciliation
+  listImports: (wid) => apiRequest(`/api/workspaces/${encodeURIComponent(wid)}/imports`),
+  runImport: (wid, payload) =>
+    apiRequest(`/api/workspaces/${encodeURIComponent(wid)}/imports`, { method: 'POST', body: payload }),
+  reconcileImport: (wid, jobId) =>
+    apiRequest(`/api/workspaces/${encodeURIComponent(wid)}/imports/${encodeURIComponent(jobId)}/reconcile`),
+  completeImport: (wid, jobId) =>
+    apiRequest(`/api/workspaces/${encodeURIComponent(wid)}/imports/${encodeURIComponent(jobId)}/complete`, {
+      method: 'POST',
+      body: {},
+    }),
+  rollbackImport: (wid, jobId) =>
+    apiRequest(`/api/workspaces/${encodeURIComponent(wid)}/imports/${encodeURIComponent(jobId)}/rollback`, {
+      method: 'POST',
+      body: {},
+    }),
+
+  // Phase 3: Integration Hub (Slack / Teams / GitHub)
+  listIntegrations: (wid) => apiRequest(`/api/workspaces/${encodeURIComponent(wid)}/integrations`),
+  createIntegration: (wid, payload) =>
+    apiRequest(`/api/workspaces/${encodeURIComponent(wid)}/integrations`, { method: 'POST', body: payload }),
+  updateIntegration: (wid, iid, payload) =>
+    apiRequest(`/api/workspaces/${encodeURIComponent(wid)}/integrations/${encodeURIComponent(iid)}`, {
+      method: 'PATCH',
+      body: payload,
+    }),
+  deleteIntegration: (wid, iid) =>
+    apiRequest(`/api/workspaces/${encodeURIComponent(wid)}/integrations/${encodeURIComponent(iid)}`, {
+      method: 'DELETE',
+    }),
+  testIntegration: (wid, iid) =>
+    apiRequest(`/api/workspaces/${encodeURIComponent(wid)}/integrations/${encodeURIComponent(iid)}/test`, {
+      method: 'POST',
+      body: {},
+    }),
+  simulateGithubIntegration: (wid, iid, payload = {}) =>
+    apiRequest(`/api/workspaces/${encodeURIComponent(wid)}/integrations/${encodeURIComponent(iid)}/simulate-github`, {
+      method: 'POST',
+      body: payload,
+    }),
 };

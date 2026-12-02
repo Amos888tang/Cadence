@@ -184,5 +184,77 @@ CREATE TABLE IF NOT EXISTS digest_runs (
   created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_digest_runs_ws ON digest_runs(workspace_id);
+
+-- ===== Phase 3: Imports (30-Day Shadow Sync) & Integrations (Slack/Teams/GitHub) =====
+
+CREATE TABLE IF NOT EXISTS import_jobs (
+  id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL,
+  project_id TEXT NOT NULL,
+  source_type TEXT NOT NULL,
+  source_name TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'reconciling',
+  total_rows INTEGER NOT NULL DEFAULT 0,
+  imported_count INTEGER NOT NULL DEFAULT 0,
+  skipped_count INTEGER NOT NULL DEFAULT 0,
+  field_mapping_json TEXT NOT NULL DEFAULT '{}',
+  reconcile_until INTEGER NOT NULL,
+  verified_at INTEGER,
+  created_by TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_import_jobs_ws ON import_jobs(workspace_id);
+
+CREATE TABLE IF NOT EXISTS import_items (
+  id TEXT PRIMARY KEY,
+  import_job_id TEXT NOT NULL,
+  project_id TEXT NOT NULL,
+  task_id TEXT NOT NULL,
+  external_key TEXT NOT NULL DEFAULT '',
+  external_title TEXT NOT NULL,
+  external_status TEXT NOT NULL DEFAULT '',
+  external_due_date TEXT,
+  external_assignee TEXT NOT NULL DEFAULT '',
+  comments_count INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_import_items_job ON import_items(import_job_id);
+CREATE INDEX IF NOT EXISTS idx_import_items_task ON import_items(task_id);
+
+CREATE TABLE IF NOT EXISTS integrations (
+  id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL,
+  project_id TEXT,
+  provider TEXT NOT NULL,
+  name TEXT NOT NULL,
+  enabled INTEGER NOT NULL DEFAULT 1,
+  webhook_url TEXT NOT NULL DEFAULT '',
+  webhook_secret TEXT NOT NULL DEFAULT '',
+  repo_full_name TEXT NOT NULL DEFAULT '',
+  channel_label TEXT NOT NULL DEFAULT '',
+  notify_mode TEXT NOT NULL DEFAULT 'decisions_only',
+  last_triggered_at INTEGER,
+  last_status TEXT NOT NULL DEFAULT '',
+  last_error TEXT NOT NULL DEFAULT '',
+  created_by TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_integrations_ws ON integrations(workspace_id);
+
+CREATE TABLE IF NOT EXISTS integration_events (
+  id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL,
+  integration_id TEXT NOT NULL,
+  provider TEXT NOT NULL,
+  direction TEXT NOT NULL DEFAULT 'outbound',
+  event_type TEXT NOT NULL,
+  summary TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'sent',
+  http_status INTEGER,
+  detail TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_integration_events_ws ON integration_events(workspace_id);
 CREATE INDEX IF NOT EXISTS idx_audit_workspace ON audit_logs(workspace_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_audit_project ON audit_logs(project_id, created_at DESC);

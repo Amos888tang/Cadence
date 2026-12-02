@@ -13,6 +13,7 @@
 
 import { handleWorkspaceRoute } from './workspace-routes.js';
 import { handlePhase2Route, runScheduledDigests } from './phase2-routes.js';
+import { handlePhase3Route } from './phase3-routes.js';
 
 const SESSION_DAYS = 7;
 const RESET_CODE_MINUTES = 15;
@@ -65,6 +66,14 @@ export default {
         request.method === 'POST'
       ) {
         return await handleResetPassword(request, env, cors);
+      }
+      const phase3Response = await handlePhase3Route(request, env, cors, {
+        json,
+        readJson,
+        getAuthenticatedUser,
+      });
+      if (phase3Response) {
+        return phase3Response;
       }
       const phase2Response = await handlePhase2Route(request, env, cors, {
         json,

@@ -11,9 +11,13 @@ export const state = {
   projects: [],
   activeProjectId: null,
   board: null, // { project, myRole, canEdit, canManage, members, tasks, dependencies, decisions, recentLogs }
-  activeView: 'kanban', // 'kanban' | 'timeline' | 'decisions' | 'digests' | 'access'
+  activeView: 'kanban', // 'kanban' | 'timeline' | 'decisions' | 'digests' | 'connect' | 'access'
   decisionFilter: 'all', // 'all' | 'proposed' | 'decided' | 'superseded'
   digestState: null, // { config, entitlement, canManage, mailProvider, members, runs, preview }
+  connectSubTab: 'imports', // 'imports' | 'integrations'
+  importsState: null, // { jobs, canImport }
+  reconcileDetail: null, // { job, stats, items }
+  integrationsState: null, // { integrations, events, canManage, entitlement }
   searchQuery: '',
   onlyBlocked: false,
 };
