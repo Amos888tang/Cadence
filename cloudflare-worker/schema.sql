@@ -256,5 +256,34 @@ CREATE TABLE IF NOT EXISTS integration_events (
   created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_integration_events_ws ON integration_events(workspace_id);
+
+-- ===== Phase 4: Enterprise SSO (SAML/OIDC) & SCIM v2 Provisioning =====
+
+CREATE TABLE IF NOT EXISTS sso_configs (
+  workspace_id TEXT PRIMARY KEY,
+  enabled INTEGER NOT NULL DEFAULT 0,
+  protocol TEXT NOT NULL DEFAULT 'oidc',
+  provider_name TEXT NOT NULL DEFAULT 'Okta',
+  issuer_url TEXT NOT NULL DEFAULT '',
+  client_id TEXT NOT NULL DEFAULT '',
+  sso_login_url TEXT NOT NULL DEFAULT '',
+  email_domain TEXT NOT NULL DEFAULT '',
+  enforce_sso INTEGER NOT NULL DEFAULT 0,
+  updated_by TEXT,
+  updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS scim_tokens (
+  id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL,
+  label TEXT NOT NULL,
+  token_prefix TEXT NOT NULL,
+  token_hash TEXT NOT NULL UNIQUE,
+  enabled INTEGER NOT NULL DEFAULT 1,
+  last_used_at INTEGER,
+  created_by TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_scim_tokens_ws ON scim_tokens(workspace_id);
 CREATE INDEX IF NOT EXISTS idx_audit_workspace ON audit_logs(workspace_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_audit_project ON audit_logs(project_id, created_at DESC);

@@ -161,4 +161,55 @@ export const api = {
       method: 'POST',
       body: payload,
     }),
+
+  // Phase 4: Enterprise Governance, Audit CSV Export, SSO, SCIM v2 & Data Residency
+  listWorkspaceAuditLogs: (wid, params = {}) => {
+    const qs = new URLSearchParams();
+    if (params.entityType) qs.set('entityType', params.entityType);
+    if (params.q) qs.set('q', params.q);
+    if (params.limit) qs.set('limit', String(params.limit));
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return apiRequest(`/api/workspaces/${encodeURIComponent(wid)}/audit-logs${suffix}`);
+  },
+  exportAuditCsv: async (wid, entityType = '') => {
+    const headers = {};
+    const token = getAuthToken();
+    if (token) headers['Authorization'] = `Bearer ${token}`;
+    const qs = entityType ? `?entityType=${encodeURIComponent(entityType)}` : '';
+    const res = await fetch(
+      `${API_BASE}/api/workspaces/${encodeURIComponent(wid)}/audit-logs/export${qs}`,
+      { method: 'GET', headers }
+    );
+    if (!res.ok) {
+      let msg = `匯出失敗（HTTP ${res.status}）`;
+      try {
+        const errData = await res.json();
+        if (errData.error) msg = errData.error;
+      } catch {}
+      throw new Error(msg);
+    }
+    const cd = res.headers.get('Content-Disposition') || '';
+    const m = cd.match(/filename="([^"]+)"/);
+    const filename = m ? m[1] : 'cadence-audit.csv';
+    const blob = await res.blob();
+    return { blob, filename };
+  },
+  getEnterprise: (wid) => apiRequest(`/api/workspaces/${encodeURIComponent(wid)}/enterprise`),
+  saveSsoConfig: (wid, payload) =>
+    apiRequest(`/api/workspaces/${encodeURIComponent(wid)}/enterprise/sso`, { method: 'PUT', body: payload }),
+  updateRegion: (wid, region) =>
+    apiRequest(`/api/workspaces/${encodeURIComponent(wid)}/enterprise/region`, { method: 'PUT', body: { region } }),
+  updatePlan: (wid, plan) =>
+    apiRequest(`/api/workspaces/${encodeURIComponent(wid)}/enterprise/plan`, { method: 'PUT', body: { plan } }),
+  createScimToken: (wid, label) =>
+    apiRequest(`/api/workspaces/${encodeURIComponent(wid)}/enterprise/scim-tokens`, { method: 'POST', body: { label } }),
+  revokeScimToken: (wid, tid) =>
+    apiRequest(`/api/workspaces/${encodeURIComponent(wid)}/enterprise/scim-tokens/${encodeURIComponent(tid)}`, {
+      method: 'DELETE',
+    }),
+  simulateScimProvision: (wid, payload = {}) =>
+    apiRequest(`/api/workspaces/${encodeURIComponent(wid)}/enterprise/scim-simulate`, {
+      method: 'POST',
+      body: payload,
+    }),
 };

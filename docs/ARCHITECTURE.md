@@ -178,4 +178,4 @@ erDiagram
 | Tasks & Timeline | `GET /api/projects/:pid/board`、`POST /api/projects/:pid/tasks`、`PATCH/DELETE /api/projects/:pid/tasks/:tid`、`POST/DELETE /api/projects/:pid/dependencies` | Phase 1 實作 |
 | Decisions & Digests | `GET/POST/PATCH/DELETE /api/projects/:pid/decisions`、`GET/PUT /api/workspaces/:wid/digest-config`、`GET /digest-preview`、`POST /digest-send` ＋ Cloudflare Cron 每小時排程 | Phase 2 實作 |
 | Imports & Integrations | `GET/POST /api/workspaces/:wid/imports`、`/{reconcile,complete,rollback}`、`GET/POST/PATCH/DELETE /integrations`、`POST /test`、`POST /simulate-github`、`POST /api/webhooks/github/:iid` | Phase 3 實作 |
-| Enterprise | `/api/workspaces/:wid/audit-logs/export`、SSO / SCIM `/scim/v2/*`、多區路由 | Phase 4 規劃 |
+| Enterprise | `GET /api/workspaces/:wid/audit-logs(/export)`、`GET /enterprise`、`PUT /enterprise/{sso,region,plan}`、`/enterprise/scim-tokens`、標準 SCIM 2.0 `GET/POST/PATCH/DELETE /scim/v2/Users` | Phase 4 實作 |

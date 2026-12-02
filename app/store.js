@@ -18,6 +18,11 @@ export const state = {
   importsState: null, // { jobs, canImport }
   reconcileDetail: null, // { job, stats, items }
   integrationsState: null, // { integrations, events, canManage, entitlement }
+  accessSubTab: 'rbac', // 'rbac' | 'enterprise'
+  workspaceAuditLogs: null, // array of workspace-wide audit_logs
+  auditFilterEntity: '',
+  enterpriseState: null, // { workspace, entitlement, canManage, isOwner, ssoConfig, scimTokens, scimBaseUrl, regions, sla }
+  latestScimToken: null, // one-time display after issuance
   searchQuery: '',
   onlyBlocked: false,
 };

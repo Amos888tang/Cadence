@@ -18,6 +18,7 @@ import { renderDigestsView } from './views/digests.js';
 import { renderImportsPanel } from './views/imports.js';
 import { renderIntegrationsPanel } from './views/integrations.js';
 import { renderAccessView } from './views/access.js';
+import { renderEnterprisePanel } from './views/enterprise.js';
 
 const ROLE_LABELS = {
   owner: '擁有者',
@@ -130,11 +131,34 @@ async function loadProjects(preferredProjectId) {
   state.importsState = null;
   state.reconcileDetail = null;
   state.integrationsState = null;
+  state.workspaceAuditLogs = null;
+  state.enterpriseState = null;
+  state.latestScimToken = null;
   await loadBoard();
   if (state.activeView === 'digests') {
     await loadDigestState();
   } else if (state.activeView === 'connect') {
     await loadConnectState();
+  } else if (state.activeView === 'access') {
+    await loadAccessAndEnterpriseState();
+  }
+}
+
+async function loadAccessAndEnterpriseState() {
+  if (!state.activeWorkspaceId) return;
+  try {
+    const [auditData, entData] = await Promise.all([
+      api.listWorkspaceAuditLogs(state.activeWorkspaceId, {
+        entityType: state.auditFilterEntity,
+        limit: 80,
+      }),
+      api.getEnterprise(state.activeWorkspaceId),
+    ]);
+    state.workspaceAuditLogs = auditData.logs || [];
+    state.enterpriseState = entData;
+    notify();
+  } catch (err) {
+    showToast(err.message || '載入稽核與企業安全設定失敗。', true);
   }
 }
 
@@ -630,6 +654,105 @@ const viewHandlers = {
       showToast(err.message, true);
     }
   },
+
+  // Phase 4: Audit CSV Export & Enterprise Governance handlers
+  async onChangeAuditFilter(entityType) {
+    state.auditFilterEntity = entityType;
+    await loadAccessAndEnterpriseState();
+  },
+
+  async onExportAuditCsv(btnEl) {
+    const orig = btnEl ? btnEl.textContent : '';
+    if (btnEl) {
+      btnEl.disabled = true;
+      btnEl.textContent = '匯出中…';
+    }
+    try {
+      const { blob, filename } = await api.exportAuditCsv(state.activeWorkspaceId, state.auditFilterEntity);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      await loadAccessAndEnterpriseState();
+      showToast(`已匯出稽核 CSV（${filename}）！`);
+    } catch (err) {
+      showToast(err.message, true);
+    } finally {
+      if (btnEl) {
+        btnEl.disabled = false;
+        btnEl.textContent = orig;
+      }
+    }
+  },
+
+  async onSaveSso(payload) {
+    try {
+      const data = await api.saveSsoConfig(state.activeWorkspaceId, payload);
+      await loadAccessAndEnterpriseState();
+      showToast(data.message || '企業 SSO 設定已儲存。');
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  },
+
+  async onUpdateRegion(region) {
+    try {
+      const data = await api.updateRegion(state.activeWorkspaceId, region);
+      await loadWorkspaces(state.activeWorkspaceId);
+      await loadAccessAndEnterpriseState();
+      showToast(data.message || '資料落地區域已更新。');
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  },
+
+  async onUpdatePlan(plan) {
+    try {
+      const data = await api.updatePlan(state.activeWorkspaceId, plan);
+      await loadWorkspaces(state.activeWorkspaceId);
+      await loadAccessAndEnterpriseState();
+      showToast(data.message || '工作區方案已更新。');
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  },
+
+  async onCreateScimToken(label) {
+    try {
+      const data = await api.createScimToken(state.activeWorkspaceId, label);
+      state.latestScimToken = data.token || null;
+      await loadAccessAndEnterpriseState();
+      showToast(data.message || '已簽發 SCIM Token！');
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  },
+
+  async onRevokeScimToken(tid) {
+    try {
+      await api.revokeScimToken(state.activeWorkspaceId, tid);
+      state.latestScimToken = null;
+      await loadAccessAndEnterpriseState();
+      showToast('已撤銷 SCIM Token。');
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  },
+
+  async onSimulateScim() {
+    try {
+      const data = await api.simulateScimProvision(state.activeWorkspaceId, {});
+      await loadWorkspaces(state.activeWorkspaceId);
+      await loadAccessAndEnterpriseState();
+      showToast(data.message || 'SCIM 員工同步成功！');
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  },
 };
 
 /* ---------- Render Shell & Active View ---------- */
@@ -753,8 +876,38 @@ function renderApp() {
   } else if (state.activeView === 'connect') {
     renderConnectView(els.viewConnect, viewHandlers);
   } else {
-    renderAccessView(els.viewAccess, viewHandlers);
+    renderAccessShell(els.viewAccess, viewHandlers);
   }
+}
+
+function renderAccessShell(container, handlers) {
+  const wrap = document.createElement('div');
+  const subtabs = document.createElement('div');
+  subtabs.className = 'subtabs';
+  subtabs.setAttribute('role', 'tablist');
+  subtabs.innerHTML = `
+    <button type="button" role="tab" id="subtabRbac" aria-selected="${state.accessSubTab === 'rbac' ? 'true' : 'false'}">專案權限與稽核 CSV</button>
+    <button type="button" role="tab" id="subtabEnterprise" aria-selected="${state.accessSubTab === 'enterprise' ? 'true' : 'false'}">企業安全（SSO / SCIM / 資料落地）</button>
+  `;
+  subtabs.querySelector('#subtabRbac').addEventListener('click', () => {
+    state.accessSubTab = 'rbac';
+    notify();
+  });
+  subtabs.querySelector('#subtabEnterprise').addEventListener('click', () => {
+    state.accessSubTab = 'enterprise';
+    notify();
+  });
+  wrap.appendChild(subtabs);
+
+  const body = document.createElement('div');
+  if (state.accessSubTab === 'rbac') {
+    renderAccessView(body, handlers);
+  } else {
+    renderEnterprisePanel(body, handlers);
+  }
+  wrap.appendChild(body);
+  container.innerHTML = '';
+  container.appendChild(wrap);
 }
 
 function renderConnectView(container, handlers) {
@@ -802,6 +955,7 @@ document.querySelectorAll('[data-view]').forEach((btn) => {
       await loadConnectState();
     } else if (nextView === 'access' && state.activeProjectId) {
       await loadBoard();
+      await loadAccessAndEnterpriseState();
     }
   });
 });

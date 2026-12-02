@@ -1,6 +1,7 @@
 const crypto = require('crypto');
 const path = require('path');
 const { registerLocalPhase3Routes } = require('./local-phase3-routes');
+const { registerLocalPhase4Routes } = require('./local-phase4-routes');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const TRIAL_DAYS = 14;
@@ -1413,6 +1414,17 @@ function registerWorkspaceRoutes(
     USERS_FILE,
     todayTaipeiIso,
     addDays,
+  });
+
+  registerLocalPhase4Routes(app, {
+    requireAuth,
+    loadState,
+    saveState,
+    addLog,
+    getEntitlement,
+    readJson,
+    writeJson,
+    USERS_FILE,
   });
 }
 

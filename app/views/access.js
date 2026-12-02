@@ -156,21 +156,54 @@ export function renderAccessView(container, handlers) {
     rbacCard.appendChild(addBox);
   }
 
-  // 2. Audit Log card
+  // 2. Audit Log card (with Phase 4 workspace-wide filter & CSV export)
   const auditCard = document.createElement('section');
   auditCard.className = 'panel-card';
   auditCard.innerHTML = `
-    <div>
-      <h2>專案變更稽核紀錄</h2>
-      <p class="panel-card__sub">記錄每一次欄位變更、相依排程順延與權限異動的時間戳與操作者。</p>
+    <div class="digest-preview__head">
+      <div>
+        <h2>工作區變更稽核紀錄</h2>
+        <p class="panel-card__sub">記錄每一次欄位變更、相依排程順延、決策拍板、匯入與企業安全異動，支援匯出 CSV 交給稽核。</p>
+      </div>
+      ${
+        canManageWs
+          ? '<button id="btnExportAuditCsv" class="btn btn--primary btn--sm" type="button">匯出稽核 CSV</button>'
+          : ''
+      }
     </div>
   `;
 
-  const logs = board.recentLogs || [];
+  const filterBar = document.createElement('div');
+  filterBar.className = 'inline-form';
+  filterBar.innerHTML = `
+    <select id="auditEntitySelect" aria-label="篩選事件類型">
+      <option value="" ${state.auditFilterEntity === '' ? 'selected' : ''}>全部事件類型</option>
+      <option value="task" ${state.auditFilterEntity === 'task' ? 'selected' : ''}>任務（task）</option>
+      <option value="decision" ${state.auditFilterEntity === 'decision' ? 'selected' : ''}>決策留痕（decision）</option>
+      <option value="dependency" ${state.auditFilterEntity === 'dependency' ? 'selected' : ''}>相依排程（dependency）</option>
+      <option value="project_member" ${state.auditFilterEntity === 'project_member' ? 'selected' : ''}>專案權限（project_member）</option>
+      <option value="import" ${state.auditFilterEntity === 'import' ? 'selected' : ''}>資料匯入（import）</option>
+      <option value="integration" ${state.auditFilterEntity === 'integration' ? 'selected' : ''}>外部整合（integration）</option>
+      <option value="sso" ${state.auditFilterEntity === 'sso' ? 'selected' : ''}>企業 SSO（sso）</option>
+      <option value="scim_user" ${state.auditFilterEntity === 'scim_user' ? 'selected' : ''}>SCIM 帳號（scim_user）</option>
+      <option value="audit" ${state.auditFilterEntity === 'audit' ? 'selected' : ''}>稽核匯出（audit）</option>
+    </select>
+  `;
+  filterBar.querySelector('#auditEntitySelect').addEventListener('change', (e) => {
+    handlers.onChangeAuditFilter(e.target.value);
+  });
+  auditCard.appendChild(filterBar);
+
+  const exportBtn = auditCard.querySelector('#btnExportAuditCsv');
+  if (exportBtn) {
+    exportBtn.addEventListener('click', (e) => handlers.onExportAuditCsv(e.currentTarget));
+  }
+
+  const logs = state.workspaceAuditLogs !== null ? state.workspaceAuditLogs : board.recentLogs || [];
   if (logs.length === 0) {
     const empty = document.createElement('div');
     empty.className = 'empty-state';
-    empty.textContent = '尚無變更紀錄。';
+    empty.textContent = '目前沒有符合條件的變更紀錄。';
     auditCard.appendChild(empty);
   } else {
     const ul = document.createElement('ul');
